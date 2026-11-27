@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Lock, Mail, User, School, BookOpen, Calendar, ArrowRight, ShieldCheck, Sparkles, Eye, EyeOff, KeyRound, Check } from 'lucide-react';
 import { api, AuthResponse } from '../services/api';
+import { INITIAL_SKILLS } from '../data/initialData';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -31,6 +32,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [branch, setBranch] = useState('Computer Science & Engineering');
   const [academicYear, setAcademicYear] = useState('3rd Year');
   const [bio, setBio] = useState('');
+  const categories = Array.from(new Set(INITIAL_SKILLS.map(s => s.category)));
+  const [teachSkill, setTeachSkill] = useState('Python');
+  const [learnSkill, setLearnSkill] = useState('Java');
 
   // Admin Form
   const [adminEmail, setAdminEmail] = useState('admin@peerlearn.edu');
@@ -105,6 +109,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setMode('LOGIN');
         setLoginEmail(registerEmail.trim().toLowerCase());
         return;
+      }
+      if (loginResult.studentId) {
+        try {
+          const teachCat = INITIAL_SKILLS.find(s => s.name === teachSkill)?.category || 'Programming';
+          const learnCat = INITIAL_SKILLS.find(s => s.name === learnSkill)?.category || 'Programming';
+          await api.addStudentSkill(loginResult.studentId, {
+            skillName: teachSkill,
+            category: teachCat,
+            proficiency: 'Intermediate',
+            type: 'TEACH',
+          });
+          await api.addStudentSkill(loginResult.studentId, {
+            skillName: learnSkill,
+            category: learnCat,
+            proficiency: 'Beginner',
+            type: 'LEARN',
+          });
+        } catch (skillErr) {
+          console.warn('Could not add initial skills:', skillErr);
+        }
       }
       completeAuthentication(loginResult);
     } catch (err: any) {
@@ -357,6 +381,49 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onChange={e => setBranch(e.target.value)}
                   className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-[#202033] mb-1">
+                    Skill You Can Teach *
+                  </label>
+                  <select
+                    value={teachSkill}
+                    onChange={e => setTeachSkill(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white font-medium"
+                  >
+                    {categories.map(cat => (
+                      <optgroup key={`reg-teach-${cat}`} label={`📚 ${cat}`}>
+                        {INITIAL_SKILLS.filter(s => s.category === cat).map(s => (
+                          <option key={`reg-teach-${s.id}`} value={s.name}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#202033] mb-1">
+                    Skill You Want to Learn *
+                  </label>
+                  <select
+                    value={learnSkill}
+                    onChange={e => setLearnSkill(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white font-medium"
+                  >
+                    {categories.map(cat => (
+                      <optgroup key={`reg-learn-${cat}`} label={`📚 ${cat}`}>
+                        {INITIAL_SKILLS.filter(s => s.category === cat).map(s => (
+                          <option key={`reg-learn-${s.id}`} value={s.name}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>

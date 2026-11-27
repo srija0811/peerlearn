@@ -1,28 +1,60 @@
-
 pipeline {
     agent any
 
     tools {
         jdk 'Java21'
+        nodejs 'Node20'
     }
 
     environment {
-        APP_DIR = 'spring-boot-backend'
+        APP_NAME = 'peerlearn-app'
         IMAGE_NAME = 'peerlearn-app'
-        IMAGE_TAG = '1.0'
+        IMAGE_TAG = '1.1'
+        K8S_NAMESPACE = 'peerlearn'
+        // Optional Docker Registry configuration (uncomment and configure Jenkins Credentials if remote registry is used)
+        // DOCKER_REGISTRY = 'docker.io'
+        // DOCKER_CREDENTIALS_ID = 'docker-registry-credentials'
     }
 
     stages {
-        stage('1. Checkout') {
+        stage('1. Checkout Source Code') {
             steps {
-                echo '=== Stage 1: Checkout Source Code from GitHub ==='
+                echo '=== Stage 1: Checkout Source Code from Version Control ==='
                 checkout scm
             }
         }
 
-        stage('2. Maven Build') {
+        stage('2. Frontend Dependency Installation') {
             steps {
-                echo '=== Stage 2: Compile Source Code with Maven ==='
+                echo '=== Stage 2: Install Frontend Dependencies ==='
+                script {
+                    if (isUnix()) {
+                        sh 'npm install --prefer-offline --no-audit'
+                    } else {
+                        bat 'npm install --prefer-offline --no-audit'
+                    }
+                }
+            }
+        }
+
+        stage('3. Frontend Build and Tests') {
+            steps {
+                echo '=== Stage 3: Execute Frontend Type-Check and Production Build ==='
+                script {
+                    if (isUnix()) {
+                        sh 'npm run lint'
+                        sh 'npm run build'
+                    } else {
+                        bat 'npm run lint'
+                        bat 'npm run build'
+                    }
+                }
+            }
+        }
+
+        stage('4. Backend Maven Tests') {
+            steps {
+                echo '=== Stage 4: Execute Spring Boot JUnit 5 Automated Tests ==='
                 script {
                     if (isUnix()) {
                         sh '''
@@ -30,63 +62,33 @@ pipeline {
                             if [ -f "./spring-boot-backend/mvnw" ]; then chmod +x ./spring-boot-backend/mvnw; fi
 
                             if [ -d "spring-boot-backend" ]; then
-                                cd spring-boot-backend && ./mvnw compile
+                                cd spring-boot-backend && (./mvnw test || mvn test)
                             else
-                                ./mvnw compile
+                                (./mvnw test || mvn test)
                             fi
                         '''
                     } else {
                         bat '''
                             @echo off
-                            echo Compiling PeerLearn Java 21 Spring Boot application...
-
+                            echo Running Spring Boot JUnit 5 backend tests...
                             if exist spring-boot-backend (
-                                cd spring-boot-backend && call mvnw.cmd compile
+                                cd spring-boot-backend
+                                if exist mvnw.cmd (
+                                    call mvnw.cmd test
+                                ) else (
+                                    call mvn test
+                                )
                             ) else (
-                                call mvnw.cmd compile
+                                if exist mvnw.cmd (
+                                    call mvnw.cmd test
+                                ) else (
+                                    call mvn test
+                                )
                             )
                         '''
                     }
                 }
             }
-        }
-
-        stage('3. Test') {
-            environment {
-                DB_HOST = '127.0.0.1'
-                DB_PORT = '3307'
-                DB_NAME = 'peerlearn_aistudio_test'
-                DB_USERNAME = 'root'
-                DB_PASSWORD = 'root'
-            }
-
-            steps {
-                echo '=== Stage 3: Execute Automated JUnit 5 Unit Tests ==='
-
-                script {
-                    if (isUnix()) {
-                        sh '''
-                            if [ -d "spring-boot-backend" ]; then
-                                cd spring-boot-backend && ./mvnw test
-                            else
-                                ./mvnw test
-                            fi
-                        '''
-                    } else {
-                        bat '''
-                            @echo off
-                            echo Running JUnit 5 test suite...
-
-                            if exist spring-boot-backend (
-                                cd spring-boot-backend && call mvnw.cmd test
-                            ) else (
-                                call mvnw.cmd test
-                            )
-                        '''
-                    }
-                }
-            }
-
             post {
                 always {
                     junit allowEmptyResults: true,
@@ -95,104 +97,94 @@ pipeline {
             }
         }
 
-        stage('4. Package') {
+        stage('5. Docker Image Build') {
             steps {
-                echo '=== Stage 4: Package Spring Boot Executable JAR ==='
-
+                echo '=== Stage 5: Build Docker Container Image with Java 21 ==='
                 script {
                     if (isUnix()) {
-                        sh '''
-                            if [ -d "spring-boot-backend" ]; then
-                                cd spring-boot-backend && ./mvnw package -DskipTests=true
-                            else
-                                ./mvnw package -DskipTests=true
-                            fi
-                        '''
+                        sh "docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -f Dockerfile ."
                     } else {
-                        bat '''
-                            @echo off
-                            echo Packaging Spring Boot JAR artifact...
-
-                            if exist spring-boot-backend (
-                                cd spring-boot-backend && call mvnw.cmd package -DskipTests=true
-                            ) else (
-                                call mvnw.cmd package -DskipTests=true
-                            )
-                        '''
-                    }
-                }
-            }
-
-            post {
-                success {
-                    archiveArtifacts artifacts: '**/target/*.jar',
-                                     fingerprint: true,
-                                     allowEmptyArchive: false
-                }
-            }
-        }
-
-        stage('Docker Connection Test') {
-            steps {
-                bat '''
-                    echo Checking Docker executable...
-                    where docker
-                    echo Checking Docker Engine...
-                    docker version
-                '''
-            }
-        }
-        stage('5. Docker Build') {
-            steps {
-                echo '=== Stage 5: Build Docker Container Image ==='
-
-                script {
-                    if (isUnix()) {
-                        sh '''
-                            echo "Building Docker image: ${IMAGE_NAME}:${IMAGE_TAG}"
-                            docker build -t ${IMAGE_NAME}:${IMAGE_TAG} .
-                        '''
-                    } else {
-                        bat '''
-                            @echo off
-                            echo Building Docker image: %IMAGE_NAME%:%IMAGE_TAG%
-
-                            docker build -t %IMAGE_NAME%:%IMAGE_TAG% .
-
-                            if %ERRORLEVEL% NEQ 0 (
-                                echo [ERROR] Docker build failed.
-                                echo Verify Docker Desktop is running.
-                                exit /b 1
-                            )
-                        '''
+                        bat "docker build -t %IMAGE_NAME%:%IMAGE_TAG% -f Dockerfile ."
                     }
                 }
             }
         }
 
-        stage('6. Docker Image Verification') {
+        stage('6. Docker Image Tagging') {
             steps {
-                echo '=== Stage 6: Verify Docker Image Creation ==='
-
+                echo '=== Stage 6: Tag Docker Container Image ==='
                 script {
                     if (isUnix()) {
-                        sh '''
-                            echo "Verifying local Docker images..."
-                            docker images | grep "${IMAGE_NAME}"
-
-                            echo "Inspecting Docker image metadata..."
-                            docker inspect --format='Image ID: {{.Id}} | Size: {{.Size}} bytes | Created: {{.Created}}' ${IMAGE_NAME}:${IMAGE_TAG}
-                        '''
+                        sh "docker tag ${IMAGE_NAME}:${IMAGE_TAG} ${IMAGE_NAME}:latest"
                     } else {
-                        bat '''
-                            @echo off
-                            echo Verifying created Docker image...
+                        bat "docker tag %IMAGE_NAME%:%IMAGE_TAG% %IMAGE_NAME%:latest"
+                    }
 
-                            docker images | findstr %IMAGE_NAME%
+                    // Secure, conditional push: only pushed if registry and valid credentials are explicitly configured
+                    if (env.DOCKER_REGISTRY && env.DOCKER_CREDENTIALS_ID) {
+                        echo "Registry credentials configured. Logging in and pushing to ${env.DOCKER_REGISTRY}..."
+                        withCredentials([usernamePassword(credentialsId: env.DOCKER_CREDENTIALS_ID, usernameVariable: 'REG_USER', passwordVariable: 'REG_PASS')]) {
+                            if (isUnix()) {
+                                sh "echo \$REG_PASS | docker login ${env.DOCKER_REGISTRY} -u \$REG_USER --password-stdin"
+                                sh "docker tag ${IMAGE_NAME}:${IMAGE_TAG} ${env.DOCKER_REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+                                sh "docker push ${env.DOCKER_REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+                            } else {
+                                bat "echo %REG_PASS% | docker login %DOCKER_REGISTRY% -u %REG_USER% --password-stdin"
+                                bat "docker tag %IMAGE_NAME%:%IMAGE_TAG% %DOCKER_REGISTRY%/%IMAGE_NAME%:%IMAGE_TAG%"
+                                bat "docker push %DOCKER_REGISTRY%/%IMAGE_NAME%:%IMAGE_TAG%"
+                            }
+                        }
+                    } else {
+                        echo "Remote registry or credentials not specified. Skipping image push to preserve local security."
+                    }
+                }
+            }
+        }
 
-                            echo Inspecting Docker image metadata...
-                            docker inspect --format="Image ID: {{.Id}} | OS: {{.Os}} | Size: {{.Size}} bytes" %IMAGE_NAME%:%IMAGE_TAG%
-                        '''
+        stage('7. Deployment Validation') {
+            steps {
+                echo '=== Stage 7: Validate Kubernetes Manifests (Dry-Run) ==='
+                script {
+                    if (isUnix()) {
+                        sh "kubectl apply -f k8s/05-app-deployment.yaml --dry-run=client -n ${K8S_NAMESPACE}"
+                        sh "kubectl apply -f k8s/06-app-service.yaml --dry-run=client -n ${K8S_NAMESPACE}"
+                    } else {
+                        bat "kubectl apply -f k8s/05-app-deployment.yaml --dry-run=client -n %K8S_NAMESPACE%"
+                        bat "kubectl apply -f k8s/06-app-service.yaml --dry-run=client -n %K8S_NAMESPACE%"
+                    }
+                }
+            }
+        }
+
+        stage('8. Kubernetes Deployment') {
+            steps {
+                echo '=== Stage 8: Deploy Application to Kubernetes Cluster ==='
+                script {
+                    if (isUnix()) {
+                        sh "kubectl apply -f k8s/05-app-deployment.yaml -n ${K8S_NAMESPACE}"
+                        sh "kubectl apply -f k8s/06-app-service.yaml -n ${K8S_NAMESPACE}"
+                    } else {
+                        bat "kubectl apply -f k8s/05-app-deployment.yaml -n %K8S_NAMESPACE%"
+                        bat "kubectl apply -f k8s/06-app-service.yaml -n %K8S_NAMESPACE%"
+                    }
+                }
+            }
+        }
+
+        stage('9. Deployment Verification') {
+            steps {
+                echo '=== Stage 9: Verify Kubernetes Deployment Rollout & Health ==='
+                script {
+                    if (isUnix()) {
+                        sh "kubectl rollout status deployment/peerlearn-app-deployment -n ${K8S_NAMESPACE} --timeout=180s"
+                        sh "kubectl get pods -n ${K8S_NAMESPACE} -l app=peerlearn-app"
+                        sh "kubectl get svc -n ${K8S_NAMESPACE} -l app=peerlearn-app"
+                        sh "kubectl get endpoints peerlearn-app-service -n ${K8S_NAMESPACE}"
+                    } else {
+                        bat "kubectl rollout status deployment/peerlearn-app-deployment -n %K8S_NAMESPACE% --timeout=180s"
+                        bat "kubectl get pods -n %K8S_NAMESPACE% -l app=peerlearn-app"
+                        bat "kubectl get svc -n %K8S_NAMESPACE% -l app=peerlearn-app"
+                        bat "kubectl get endpoints peerlearn-app-service -n %K8S_NAMESPACE%"
                     }
                 }
             }
@@ -201,13 +193,11 @@ pipeline {
 
     post {
         success {
-            echo 'SUCCESS: PeerLearn CI/CD pipeline completed all 6 stages successfully!'
-            echo 'Artifacts generated: Spring Boot JAR and Docker image peerlearn-app:1.0'
+            echo 'SUCCESS: PeerLearn end-to-end CI/CD pipeline completed all 9 stages successfully!'
+            echo "Artifacts generated: Docker image ${IMAGE_NAME}:${IMAGE_TAG} and Kubernetes rollout verified in namespace ${K8S_NAMESPACE}."
         }
-
         failure {
-            echo 'FAILURE: Pipeline execution failed. Please inspect build and test logs above.'
+            echo 'FAILURE: Pipeline execution failed. Please inspect build, test, or deployment logs above.'
         }
     }
 }
-

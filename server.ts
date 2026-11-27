@@ -13,7 +13,7 @@ const app = express();
 
 const PORT = Number(process.env.PORT) || 3000;
 const BACKEND_URL =
-  process.env.BACKEND_URL || 'http://localhost:8090';
+  process.env.BACKEND_URL || 'http://localhost:8085';
 
 // Spring Boot API Proxy
 // Forward /api requests to Java Spring Boot backend.

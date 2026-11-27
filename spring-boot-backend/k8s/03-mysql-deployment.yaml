@@ -1,11 +1,11 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: mysql-deployment
+  name: peerlearn-mysql
   namespace: peerlearn
   labels:
-    app: mysql
-    app.kubernetes.io/name: mysql
+    app: peerlearn-mysql
+    app.kubernetes.io/name: peerlearn-mysql
     app.kubernetes.io/part-of: peerlearn-platform
 spec:
   replicas: 1
@@ -13,11 +13,11 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: mysql
+      app: peerlearn-mysql
   template:
     metadata:
       labels:
-        app: mysql
+        app: peerlearn-mysql
     spec:
       containers:
         - name: mysql
@@ -38,7 +38,7 @@ spec:
                   name: peerlearn-db-secret
                   key: MYSQL_DATABASE
           volumeMounts:
-            - name: mysql-persistent-storage
+            - name: mysql-storage
               mountPath: /var/lib/mysql
           resources:
             requests:
@@ -47,27 +47,33 @@ spec:
             limits:
               memory: "1024Mi"
               cpu: "1000m"
-          livenessProbe:
-            exec:
-              command:
-                - sh
-                - -c
-                - "mysqladmin ping -h localhost -u root -p${MYSQL_ROOT_PASSWORD}"
-            initialDelaySeconds: 30
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 3
           readinessProbe:
             exec:
               command:
-                - sh
-                - -c
-                - "mysqladmin ping -h localhost -u root -p${MYSQL_ROOT_PASSWORD}"
+                - mysqladmin
+                - ping
+                - -h
+                - localhost
+                - -uroot
+                - -proot
             initialDelaySeconds: 20
-            periodSeconds: 5
-            timeoutSeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command:
+                - mysqladmin
+                - ping
+                - -h
+                - localhost
+                - -uroot
+                - -proot
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
             failureThreshold: 3
       volumes:
-        - name: mysql-persistent-storage
+        - name: mysql-storage
           persistentVolumeClaim:
-            claimName: mysql-pvc
+            claimName: peerlearn-mysql-pvc

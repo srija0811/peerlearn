@@ -8,7 +8,7 @@ WORKDIR /build
 COPY pom.xml ./
 COPY src ./src
 
-RUN mvn clean package -DskipTests=false
+RUN mvn clean package
 
 # ========================================================
 # Stage 2: Minimal, secure Java 21 production runtime
@@ -27,11 +27,9 @@ USER spring:spring
 EXPOSE 8080
 
 ENV SPRING_PROFILES_ACTIVE=prod \
-    DB_HOST=mysql \
+    DB_HOST=mysql-service \
     DB_PORT=3306 \
-    DB_NAME=peerlearn_db \
-    DB_USERNAME=root \
-    DB_PASSWORD=root
+    DB_NAME=peerlearn_db
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD wget -qO- http://localhost:8080/actuator/health | grep -q 'UP' || exit 1

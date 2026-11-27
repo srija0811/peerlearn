@@ -49,10 +49,15 @@ if %ERRORLEVEL% equ 0 (
     goto end
 )
 
+if exist "%USERPROFILE%\.m2\wrapper\dists\apache-maven-3.10.0\2aaba761688b1a6ea5a46e7e5f4d5406ed7a75ee8da95e5e3079863a23461c9b\bin\mvn.cmd" (
+    call "%USERPROFILE%\.m2\wrapper\dists\apache-maven-3.10.0\2aaba761688b1a6ea5a46e7e5f4d5406ed7a75ee8da95e5e3079863a23461c9b\bin\mvn.cmd" %*
+    goto end
+)
+
 @REM If system mvn is not found, launch via Maven Wrapper JAR or PowerShell download
 set "WRAPPER_JAR=%APP_HOME%\.mvn\wrapper\maven-wrapper.jar"
 if exist "%WRAPPER_JAR%" (
-    "%JAVA_EXE%" -jar "%WRAPPER_JAR%" %*
+    "%JAVA_EXE%" -classpath "%WRAPPER_JAR%" org.apache.maven.wrapper.MavenWrapperMain %*
     goto end
 )
 

@@ -10,7 +10,8 @@ COPY spring-boot-backend/pom.xml ./
 COPY spring-boot-backend/src ./src
 
 # Compile, run unit tests, and package executable JAR
-RUN mvn clean package -DskipTests
+RUN mvn clean package
+
 # ========================================================
 # Stage 2: Minimal, secure Java 21 production runtime
 # ========================================================
@@ -37,13 +38,11 @@ USER spring:spring
 # Expose Spring Boot application port
 EXPOSE 8080
 
-# Environment variables with sensible production defaults
+# Environment variables with sensible defaults (no hardcoded passwords or credentials)
 ENV SPRING_PROFILES_ACTIVE=prod \
-    DB_HOST=mysql \
+    DB_HOST=mysql-service \
     DB_PORT=3306 \
-    DB_NAME=peerlearn_db \
-    DB_USERNAME=root \
-    DB_PASSWORD=root
+    DB_NAME=peerlearn_db
 
 # Container Health Check targeting Spring Boot Actuator
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

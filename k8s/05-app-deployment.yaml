@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: peerlearn-app
-          image: peerlearn-app:1.0
+          image: peerlearn-app:1.1
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
@@ -35,15 +35,12 @@ spec:
                   name: peerlearn-db-secret
                   key: MYSQL_DATABASE
             - name: DB_USERNAME
-              valueFrom:
-                secretKeyRef:
-                  name: peerlearn-db-secret
-                  key: DB_USERNAME
+              value: "root"
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: peerlearn-db-secret
-                  key: DB_PASSWORD
+                  key: MYSQL_ROOT_PASSWORD
           resources:
             requests:
               memory: "512Mi"
@@ -51,11 +48,19 @@ spec:
             limits:
               memory: "1024Mi"
               cpu: "1000m"
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            failureThreshold: 24
+            timeoutSeconds: 3
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8080
-            initialDelaySeconds: 60
+            initialDelaySeconds: 15
             periodSeconds: 15
             timeoutSeconds: 5
             failureThreshold: 3
@@ -63,7 +68,7 @@ spec:
             httpGet:
               path: /actuator/health/readiness
               port: 8080
-            initialDelaySeconds: 35
+            initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3

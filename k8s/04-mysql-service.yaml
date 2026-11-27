@@ -4,13 +4,13 @@ metadata:
   name: mysql-service
   namespace: peerlearn
   labels:
-    app: mysql
+    app: peerlearn-mysql
     app.kubernetes.io/name: mysql
     app.kubernetes.io/part-of: peerlearn-platform
 spec:
   type: ClusterIP
   selector:
-    app: mysql
+    app: peerlearn-mysql
   ports:
     - name: mysql
       port: 3306

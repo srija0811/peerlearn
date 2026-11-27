@@ -3,6 +3,7 @@ import { X, ArrowRightLeft, Send, CheckCircle2, AlertCircle } from 'lucide-react
 import { Student } from '../types';
 import { storage } from '../services/storage';
 import { api } from '../services/api';
+import { INITIAL_SKILLS } from '../data/initialData';
 
 interface SendRequestModalProps {
   isOpen: boolean;
@@ -27,8 +28,13 @@ export const SendRequestModal: React.FC<SendRequestModalProps> = ({
 }) => {
   const currentStudent = providedCurrentStudent || (!isBackendSession ? storage.getCurrentStudent() : null);
 
+  const allSkills = storage.getAllSkills().length > 0 ? storage.getAllSkills() : INITIAL_SKILLS;
+  const categories = Array.from(new Set(allSkills.map(s => s.category)));
+
   const [teachingSkill, setTeachingSkill] = useState('');
+  const [customTeachingSkill, setCustomTeachingSkill] = useState('');
   const [learningSkill, setLearningSkill] = useState('');
+  const [customLearningSkill, setCustomLearningSkill] = useState('');
   const [preferredMode, setPreferredMode] = useState<'Online' | 'Offline' | 'Either'>('Online');
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -39,8 +45,13 @@ export const SendRequestModal: React.FC<SendRequestModalProps> = ({
       const myTeachSkills = currentStudent.skills.filter(s => s.type === 'TEACH');
       const theirTeachSkills = targetStudent.skills.filter(s => s.type === 'TEACH');
 
-      setTeachingSkill(defaultTeachingSkill || (myTeachSkills[0]?.skillName || ''));
-      setLearningSkill(defaultLearningSkill || (theirTeachSkills[0]?.skillName || ''));
+      const initialTeach = defaultTeachingSkill || myTeachSkills[0]?.skillName || allSkills[0]?.name || 'Python';
+      const initialLearn = defaultLearningSkill || theirTeachSkills[0]?.skillName || allSkills[1]?.name || 'Java';
+
+      setTeachingSkill(initialTeach);
+      setLearningSkill(initialLearn);
+      setCustomTeachingSkill('');
+      setCustomLearningSkill('');
       setMessage(
         `Hi ${targetStudent.name}! I would love to exchange skills with you. Let's learn together!`
       );
@@ -54,11 +65,14 @@ export const SendRequestModal: React.FC<SendRequestModalProps> = ({
   const myTeachSkills = currentStudent.skills.filter(s => s.type === 'TEACH');
   const theirTeachSkills = targetStudent.skills.filter(s => s.type === 'TEACH');
 
+  const finalTeachSkill = teachingSkill === '__custom__' ? customTeachingSkill.trim() : teachingSkill.trim();
+  const finalLearnSkill = learningSkill === '__custom__' ? customLearningSkill.trim() : learningSkill.trim();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (!teachingSkill.trim() || !learningSkill) {
+    if (!finalTeachSkill || !finalLearnSkill) {
       setError('Please choose both a skill you can teach and a skill you want to learn.');
       return;
     }
@@ -66,8 +80,8 @@ export const SendRequestModal: React.FC<SendRequestModalProps> = ({
     try {
       const request = {
         receiverId: targetStudent.id,
-        teachingSkill: teachingSkill.trim(),
-        learningSkill,
+        teachingSkill: finalTeachSkill,
+        learningSkill: finalLearnSkill,
         message: message.trim() || 'Excited to exchange knowledge and schedule a learning session!',
         preferredMode,
       };
@@ -148,57 +162,94 @@ export const SendRequestModal: React.FC<SendRequestModalProps> = ({
 
               {/* Skills Exchange Pair */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Skill to Teach Dropdown */}
                 <div>
                   <label className="block text-xs font-semibold text-[#202033] mb-1">
-                    I Will Teach {targetStudent.name}:
+                    Skill to Teach ({targetStudent.name}):
                   </label>
-                  {myTeachSkills.length === 0 ? (
-                    <>
-                      <input
-                        type="text"
-                        value={teachingSkill}
-                        onChange={e => setTeachingSkill(e.target.value)}
-                        placeholder="Enter a skill you can teach"
-                        className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white"
-                      />
-                      <p className="mt-1 text-[10px] text-[#77758A]">
-                        This skill is for the proposal only and won&apos;t be added to your profile.
-                      </p>
-                    </>
-                  ) : (
-                    <select
-                      value={teachingSkill}
-                      onChange={e => setTeachingSkill(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white"
-                    >
-                      {myTeachSkills.map(s => (
-                        <option key={s.id} value={s.skillName}>
-                          {s.skillName} ({s.proficiency})
-                        </option>
-                      ))}
-                    </select>
+                  <select
+                    value={teachingSkill}
+                    onChange={e => setTeachingSkill(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white font-medium"
+                  >
+                    {myTeachSkills.length > 0 && (
+                      <optgroup label="⭐ Skills from My Profile">
+                        {myTeachSkills.map(s => (
+                          <option key={`my-${s.id}`} value={s.skillName}>
+                            {s.skillName} ({s.proficiency})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {categories.map(cat => (
+                      <optgroup key={`teach-${cat}`} label={`📚 ${cat}`}>
+                        {allSkills
+                          .filter(s => s.category === cat)
+                          .map(s => (
+                            <option key={`teach-${s.id}`} value={s.name}>
+                              {s.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                    ))}
+                    <option value="__custom__">➕ Other Custom Skill...</option>
+                  </select>
+
+                  {teachingSkill === '__custom__' && (
+                    <input
+                      type="text"
+                      value={customTeachingSkill}
+                      onChange={e => setCustomTeachingSkill(e.target.value)}
+                      placeholder="Type custom skill name (e.g. Next.js, Rust)"
+                      className="mt-1.5 w-full px-3 py-2 text-xs border border-[#7546D8] rounded-xl focus:outline-none bg-purple-50/30"
+                      autoFocus
+                    />
                   )}
                 </div>
 
+                {/* Want to Learn Dropdown */}
                 <div>
                   <label className="block text-xs font-semibold text-[#202033] mb-1">
-                    I Want to Learn From {targetStudent.name}:
+                    Want to Learn (From {targetStudent.name}):
                   </label>
                   <select
                     value={learningSkill}
                     onChange={e => setLearningSkill(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white"
+                    className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white font-medium"
                   >
-                    {theirTeachSkills.length === 0 ? (
-                      <option value="">No skills available to learn</option>
-                    ) : (
-                      theirTeachSkills.map(s => (
-                        <option key={s.id} value={s.skillName}>
-                          {s.skillName} ({s.proficiency})
-                        </option>
-                      ))
+                    {theirTeachSkills.length > 0 && (
+                      <optgroup label={`⭐ Offered by ${targetStudent.name}`}>
+                        {theirTeachSkills.map(s => (
+                          <option key={`their-${s.id}`} value={s.skillName}>
+                            {s.skillName} ({s.proficiency})
+                          </option>
+                        ))}
+                      </optgroup>
                     )}
+                    {categories.map(cat => (
+                      <optgroup key={`learn-${cat}`} label={`📚 ${cat}`}>
+                        {allSkills
+                          .filter(s => s.category === cat)
+                          .map(s => (
+                            <option key={`learn-${s.id}`} value={s.name}>
+                              {s.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                    ))}
+                    <option value="__custom__">➕ Other Custom Skill...</option>
                   </select>
+
+                  {learningSkill === '__custom__' && (
+                    <input
+                      type="text"
+                      value={customLearningSkill}
+                      onChange={e => setCustomLearningSkill(e.target.value)}
+                      placeholder="Type custom skill name (e.g. React Native, Go)"
+                      className="mt-1.5 w-full px-3 py-2 text-xs border border-[#7546D8] rounded-xl focus:outline-none bg-purple-50/30"
+                      autoFocus
+                    />
+                  )}
                 </div>
               </div>
 
@@ -246,9 +297,9 @@ export const SendRequestModal: React.FC<SendRequestModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={theirTeachSkills.length === 0}
+                  disabled={!finalTeachSkill || !finalLearnSkill}
                   className={`px-5 py-2.5 bg-[#7546D8] text-white text-xs font-bold rounded-xl shadow-md transition-colors flex items-center gap-1.5 ${
-                    theirTeachSkills.length === 0
+                    !finalTeachSkill || !finalLearnSkill
                       ? 'opacity-50 cursor-not-allowed'
                       : 'hover:bg-[#5425A8] cursor-pointer'
                   }`}

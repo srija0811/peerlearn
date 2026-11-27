@@ -44,14 +44,14 @@ INSERT INTO skills (id, name, category_id, popular, description) VALUES
 (26, 'GitHub', 7, TRUE, 'Collaborative pull requests, CI/CD actions, and repositories');
 
 -- 3. Initial Students & Admin
--- BCrypt for 'student123': $2a$10$wK1m.Y3yK1eP5o7L3d5xye8y7w2R4b0m1sK3xye7w2R4b0m1sK3xy (or standard hash)
--- BCrypt for 'Admin@123': $2a$10$g8i9m.Y3yK1eP5o7L3d5xye8y7w2R4b0m1sK3xye7w2R4b0m1sK3xy
+-- BCrypt for 'student123': $2a$10$ewPQOgv7jINpnC4qVF6/bOLy8ZqMgl6g1xuG0eY9veNE/NsrWFDii
+-- BCrypt for 'Admin@123': $2a$10$KXBZJoO7dcx4WrpzYvapa.SmDmKr742tB1CT8QkOvvEIgr8js9/tq
 INSERT INTO students (id, full_name, email, password, college_name, branch, academic_year, availability, rating, review_count, xp_points, completed_sessions_count, role, active) VALUES
-(1, 'Srija Chinta', 'chintaassrija@gmail.com', '$2a$10$dKj8E.yG8kZ9aP3nO2s7ve7p1w3R5m2sK4xye8w3R5m2sK4xye', 'Vasavi College of Engineering', 'Computer Science & Engineering', '3rd Year', 'Available', 4.95, 14, 1250, 8, 'ROLE_STUDENT', TRUE),
-(2, 'Rahul Verma', 'rahul.verma@cbit.ac.in', '$2a$10$dKj8E.yG8kZ9aP3nO2s7ve7p1w3R5m2sK4xye8w3R5m2sK4xye', 'Chaitanya Bharathi Institute of Technology', 'Information Technology', '3rd Year', 'Available', 4.90, 11, 1100, 7, 'ROLE_STUDENT', TRUE),
-(3, 'Ananya Sharma', 'ananya.sharma@osmania.ac.in', '$2a$10$dKj8E.yG8kZ9aP3nO2s7ve7p1w3R5m2sK4xye8w3R5m2sK4xye', 'Osmania University College of Engineering', 'Artificial Intelligence & Data Science', '2nd Year', 'Available', 4.85, 9, 920, 5, 'ROLE_STUDENT', TRUE),
-(4, 'Vikram Malhotra', 'vikram.m@hyderabad.bits-pilani.ac.in', '$2a$10$dKj8E.yG8kZ9aP3nO2s7ve7p1w3R5m2sK4xye8w3R5m2sK4xye', 'BITS Pilani Hyderabad Campus', 'Electronics & Communication', '4th Year', 'Weekends Only', 4.98, 16, 1680, 12, 'ROLE_STUDENT', TRUE),
-(5, 'Campus Administrator', 'admin@peerlearn.edu', '$2a$10$dKj8E.yG8kZ9aP3nO2s7ve7p1w3R5m2sK4xye8w3R5m2sK4xye', 'Institutional Academic Council', 'System Administration', 'Faculty', 'Available', 5.0, 0, 5000, 50, 'ROLE_ADMIN', TRUE);
+(1, 'Srija Chinta', 'chintaassrija@gmail.com', '$2a$10$ewPQOgv7jINpnC4qVF6/bOLy8ZqMgl6g1xuG0eY9veNE/NsrWFDii', 'Vasavi College of Engineering', 'Computer Science & Engineering', '3rd Year', 'Available', 4.95, 14, 1250, 8, 'ROLE_STUDENT', TRUE),
+(2, 'Rahul Verma', 'rahul.verma@cbit.ac.in', '$2a$10$ewPQOgv7jINpnC4qVF6/bOLy8ZqMgl6g1xuG0eY9veNE/NsrWFDii', 'Chaitanya Bharathi Institute of Technology', 'Information Technology', '3rd Year', 'Available', 4.90, 11, 1100, 7, 'ROLE_STUDENT', TRUE),
+(3, 'Ananya Sharma', 'ananya.sharma@osmania.ac.in', '$2a$10$ewPQOgv7jINpnC4qVF6/bOLy8ZqMgl6g1xuG0eY9veNE/NsrWFDii', 'Osmania University College of Engineering', 'Artificial Intelligence & Data Science', '2nd Year', 'Available', 4.85, 9, 920, 5, 'ROLE_STUDENT', TRUE),
+(4, 'Vikram Malhotra', 'vikram.m@hyderabad.bits-pilani.ac.in', '$2a$10$ewPQOgv7jINpnC4qVF6/bOLy8ZqMgl6g1xuG0eY9veNE/NsrWFDii', 'BITS Pilani Hyderabad Campus', 'Electronics & Communication', '4th Year', 'Weekends Only', 4.98, 16, 1680, 12, 'ROLE_STUDENT', TRUE),
+(5, 'Campus Administrator', 'admin@peerlearn.edu', '$2a$10$KXBZJoO7dcx4WrpzYvapa.SmDmKr742tB1CT8QkOvvEIgr8js9/tq', 'Institutional Academic Council', 'System Administration', 'Faculty', 'Available', 5.0, 0, 5000, 50, 'ROLE_ADMIN', TRUE);
 
 -- 4. Student Skills (Mutual Match Demonstration: Srija Teaches Python & Wants Java; Rahul Teaches Java & Wants Python!)
 INSERT INTO student_skills (student_id, skill_name, category, proficiency, type, experience_or_goal) VALUES
