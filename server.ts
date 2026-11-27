@@ -1,3 +1,4 @@
+
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -9,19 +10,24 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Express application
 const app = express();
 
+// Frontend port
 const PORT = Number(process.env.PORT) || 3000;
+
+// Spring Boot backend port
 const BACKEND_URL =
   process.env.BACKEND_URL || 'http://localhost:8085';
 
 // Spring Boot API Proxy
-// Forward /api requests to Java Spring Boot backend.
 const apiProxy = createProxyMiddleware({
   target: BACKEND_URL,
   changeOrigin: true,
+
   pathFilter: (pathname) =>
     pathname === '/api' || pathname.startsWith('/api/'),
+
   on: {
     error: (err, req, res) => {
       console.error('Spring Boot proxy error:', err.message);
@@ -30,6 +36,7 @@ const apiProxy = createProxyMiddleware({
         res.writeHead(502, {
           'Content-Type': 'application/json'
         });
+
         res.end(JSON.stringify({
           success: false,
           message: 'Spring Boot backend is not available.'
@@ -39,7 +46,7 @@ const apiProxy = createProxyMiddleware({
   }
 });
 
-// IMPORTANT: API proxy must come before Vite middleware.
+// API proxy must come before Vite middleware
 app.use(apiProxy);
 
 async function startServer() {

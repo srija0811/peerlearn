@@ -3,7 +3,7 @@ pipeline {
 
     tools {
         jdk 'Java21'
-        nodejs 'Node20'
+       
     }
 
     environment {
