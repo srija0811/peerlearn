@@ -1,63 +1,134 @@
-import React, { useState } from 'react';
-import { X, Calendar, Clock, Video, MapPin, CheckCircle2, AlertCircle } from 'lucide-react';
-import { Student } from '../types';
-import { storage } from '../services/storage';
+import React, { useEffect, useState } from 'react';
+import { X, Calendar, Video, MapPin, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ExchangeRequest, SkillItem, Student } from '../types';
+import { cloudService } from '../services/cloudService';
 import { INITIAL_SKILLS } from '../data/initialData';
 
 interface ScheduleSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
+  currentStudent: Student | null;
+  acceptedRequests: ExchangeRequest[];
+  peerStudents: Student[];
+  catalogSkills?: SkillItem[];
   preselectedPeerId?: string;
+  preselectedRequestId?: string;
   defaultSkillName?: string;
   onSessionScheduled: () => void;
 }
 
+const getTomorrowDate = (): string => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().split('T')[0];
+};
+
 export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
   isOpen,
   onClose,
+  currentStudent,
+  acceptedRequests,
+  peerStudents,
+  catalogSkills,
   preselectedPeerId = '',
+  preselectedRequestId = '',
   defaultSkillName = '',
   onSessionScheduled,
 }) => {
-  const currentStudent = storage.getCurrentStudent();
-  const acceptedRequests = currentStudent
-    ? storage.getRequestsForStudent(currentStudent.id).accepted
-    : [];
+  const allSkills = catalogSkills && catalogSkills.length > 0 ? catalogSkills : INITIAL_SKILLS;
+  const categories = Array.from(new Set(allSkills.map((s) => s.category)));
 
-  // Get distinct list of accepted peers
-  const acceptedPeerIds = Array.from(
-    new Set(
-      acceptedRequests.map(r => (r.senderId === currentStudent?.id ? r.receiverId : r.senderId))
-    )
-  );
-  const acceptedPeers = acceptedPeerIds
-    .map(id => storage.getStudentById(id))
-    .filter((s): s is Student => Boolean(s));
-
-  const [peerId, setPeerId] = useState(preselectedPeerId || acceptedPeers[0]?.id || '');
-  const allSkills = storage.getAllSkills().length > 0 ? storage.getAllSkills() : INITIAL_SKILLS;
-  const categories = Array.from(new Set(allSkills.map(s => s.category)));
-
-  const [skillName, setSkillName] = useState(defaultSkillName || 'Python');
+  const [selectedRequestId, setSelectedRequestId] = useState('');
+  const [skillName, setSkillName] = useState('Python');
   const [customSkill, setCustomSkill] = useState('');
-  const [date, setDate] = useState('2026-11-05');
+  const [date, setDate] = useState(getTomorrowDate());
   const [time, setTime] = useState('17:00');
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [mode, setMode] = useState<'Online' | 'Offline'>('Online');
   const [venueOrLink, setVenueOrLink] = useState('https://meet.google.com/peer-learn-session');
-  const [description, setDescription] = useState('Peer skill exchange session focusing on practical implementation and problem solving.');
+  const [description, setDescription] = useState(
+    'Peer skill exchange session focusing on practical implementation and problem solving.'
+  );
   const [iAmTeaching, setIAmTeaching] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !currentStudent) return;
+
+    let initialReq: ExchangeRequest | undefined;
+    if (preselectedRequestId) {
+      initialReq = acceptedRequests.find((r) => r.id === preselectedRequestId);
+    }
+    if (!initialReq && preselectedPeerId) {
+      initialReq = acceptedRequests.find(
+        (r) => r.senderId === preselectedPeerId || r.receiverId === preselectedPeerId
+      );
+    }
+    if (!initialReq) {
+      initialReq = acceptedRequests[0];
+    }
+
+    setSelectedRequestId(initialReq?.id || '');
+    const initialSkill = defaultSkillName || initialReq?.teachingSkill || allSkills[0]?.name || 'Python';
+    const isInCatalog = allSkills.some((s) => s.name === initialSkill);
+    if (isInCatalog) {
+      setSkillName(initialSkill);
+      setCustomSkill('');
+    } else {
+      setSkillName('__custom__');
+      setCustomSkill(initialSkill);
+    }
+    setDate(getTomorrowDate());
+    setError(null);
+    setSuccess(false);
+    setIsSaving(false);
+  }, [isOpen, currentStudent, acceptedRequests, preselectedPeerId, preselectedRequestId, defaultSkillName]);
 
   if (!isOpen || !currentStudent) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const selectedRequest = acceptedRequests.find((r) => r.id === selectedRequestId) || acceptedRequests[0];
+
+  const resolvePeerForRequest = (req: ExchangeRequest): Student => {
+    const isSender = req.senderId === currentStudent.id;
+    const peerId = isSender ? req.receiverId : req.senderId;
+    const existing = peerStudents.find((s) => s.id === peerId);
+    if (existing) return existing;
+
+    return {
+      id: peerId,
+      uid: peerId,
+      name: isSender ? req.receiverName : req.senderName,
+      collegeName: isSender ? req.receiverCollege : req.senderCollege,
+      branch: 'Student',
+      academicYear: '3rd Year',
+      avatarBg: isSender ? req.receiverAvatarBg : req.senderAvatarBg,
+      bio: '',
+      availability: 'Available',
+      rating: 5,
+      reviewCount: 0,
+      xpPoints: 100,
+      completedSessionsCount: 0,
+      badges: [],
+      skills: [],
+      status: 'ACTIVE',
+      createdAt: req.createdAt,
+    };
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (!peerId) {
-      setError('Please select an accepted peer student to schedule with.');
+    if (!selectedRequest) {
+      setError('Please select an accepted peer connection to schedule with.');
+      return;
+    }
+
+    const finalSkill = skillName === '__custom__' ? customSkill.trim() : skillName.trim();
+    if (!finalSkill) {
+      setError('Please select or enter a skill topic.');
       return;
     }
 
@@ -67,15 +138,21 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
     }
 
     try {
-      storage.scheduleSession({
-        peerStudentId: peerId,
-        skillName: (skillName === '__custom__' ? customSkill.trim() : skillName.trim()) || 'Python',
+      setIsSaving(true);
+      const peerStudent = resolvePeerForRequest(selectedRequest);
+      await cloudService.scheduleSession({
+        requestId: selectedRequest.id,
+        currentStudent,
+        peerStudent,
+        skillName: finalSkill,
         date,
         time,
         durationMinutes,
         mode,
-        meetingLinkOrVenue: venueOrLink.trim() || (mode === 'Online' ? 'https://meet.google.com/peer-session' : 'Campus Central Library Lab 3'),
-        description,
+        meetingLinkOrVenue:
+          venueOrLink.trim() ||
+          (mode === 'Online' ? 'https://meet.google.com/peer-session' : 'Campus Central Library Lab 3'),
+        description: description.trim() || '1-on-1 peer skill exchange session',
         iAmTeaching,
       });
 
@@ -83,9 +160,11 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
       setTimeout(() => {
         onSessionScheduled();
         onClose();
-      }, 1300);
-    } catch (err: any) {
-      setError(err.message || 'Could not schedule session.');
+      }, 1100);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not schedule session.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -104,6 +183,7 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
           >
@@ -112,7 +192,7 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
         </div>
 
         {/* Content */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -127,34 +207,37 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
               </div>
               <p className="text-base font-bold text-[#202033]">Session Scheduled!</p>
               <p className="text-xs text-[#77758A]">
-                Calendar invite and notification sent. Complete this session to earn +100 XP!
+                Your peer has been notified in real time. Complete this session to earn XP!
               </p>
             </div>
           ) : (
             <>
-              {acceptedPeers.length === 0 ? (
+              {acceptedRequests.length === 0 ? (
                 <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
                   <p className="font-bold">No Accepted Connections Yet</p>
                   <p className="mt-1">
-                    You can only schedule learning sessions with students after an exchange request has been accepted. Go to Smart Matching or Talent Profiles to propose a connection first!
+                    You can schedule learning sessions with students after an exchange request has been accepted. Send or accept a request first!
                   </p>
                 </div>
               ) : (
                 <>
                   <div>
                     <label className="block text-xs font-semibold text-[#202033] mb-1">
-                      Select Connected Peer
+                      Select Accepted Exchange Connection
                     </label>
                     <select
-                      value={peerId}
-                      onChange={e => setPeerId(e.target.value)}
+                      value={selectedRequest?.id || ''}
+                      onChange={(e) => setSelectedRequestId(e.target.value)}
                       className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white"
                     >
-                      {acceptedPeers.map(p => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.collegeName} · {p.branch})
-                        </option>
-                      ))}
+                      {acceptedRequests.map((req) => {
+                        const peerName = req.senderId === currentStudent.id ? req.receiverName : req.senderName;
+                        return (
+                          <option key={req.id} value={req.id}>
+                            {peerName} ({req.teachingSkill} ⇄ {req.learningSkill})
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
 
@@ -190,28 +273,28 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
                     <label className="block text-xs font-semibold text-[#202033] mb-1">Skill Topic</label>
                     <select
                       value={skillName}
-                      onChange={e => setSkillName(e.target.value)}
+                      onChange={(e) => setSkillName(e.target.value)}
                       className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white font-medium"
                     >
-                      {categories.map(cat => (
-                        <optgroup key={`sched-${cat}`} label={`📚 ${cat}`}>
+                      {categories.map((cat) => (
+                        <optgroup key={`sched-${cat}`} label={cat}>
                           {allSkills
-                            .filter(s => s.category === cat)
-                            .map(s => (
+                            .filter((s) => s.category === cat)
+                            .map((s) => (
                               <option key={`sched-${s.id}`} value={s.name}>
                                 {s.name}
                               </option>
                             ))}
                         </optgroup>
                       ))}
-                      <option value="__custom__">➕ Other Custom Skill...</option>
+                      <option value="__custom__">+ Other Custom Skill...</option>
                     </select>
 
                     {skillName === '__custom__' && (
                       <input
                         type="text"
                         value={customSkill}
-                        onChange={e => setCustomSkill(e.target.value)}
+                        onChange={(e) => setCustomSkill(e.target.value)}
                         placeholder="Type custom skill name (e.g. Next.js, Rust)"
                         className="mt-1.5 w-full px-3 py-2 text-xs border border-[#7546D8] rounded-xl focus:outline-none bg-purple-50/30"
                         autoFocus
@@ -226,7 +309,7 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
                         type="date"
                         required
                         value={date}
-                        onChange={e => setDate(e.target.value)}
+                        onChange={(e) => setDate(e.target.value)}
                         className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
                       />
                     </div>
@@ -236,7 +319,7 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
                         type="time"
                         required
                         value={time}
-                        onChange={e => setTime(e.target.value)}
+                        onChange={(e) => setTime(e.target.value)}
                         className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
                       />
                     </div>
@@ -244,7 +327,7 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
                       <label className="block text-xs font-semibold text-[#202033] mb-1">Duration</label>
                       <select
                         value={durationMinutes}
-                        onChange={e => setDurationMinutes(Number(e.target.value))}
+                        onChange={(e) => setDurationMinutes(Number(e.target.value))}
                         className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white"
                       >
                         <option value={30}>30 mins</option>
@@ -271,7 +354,7 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
                         }`}
                       >
                         <Video className="w-3.5 h-3.5" />
-                        <span>Online (Google Meet / Zoom)</span>
+                        <span>Online (Meet / Zoom)</span>
                       </button>
                       <button
                         type="button"
@@ -292,18 +375,24 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
                     <input
                       type="text"
                       value={venueOrLink}
-                      onChange={e => setVenueOrLink(e.target.value)}
-                      placeholder={mode === 'Online' ? 'Meeting URL (e.g. https://meet.google.com/...)' : 'Campus room / lab location'}
+                      onChange={(e) => setVenueOrLink(e.target.value)}
+                      placeholder={
+                        mode === 'Online'
+                          ? 'Meeting URL (e.g. https://meet.google.com/...)'
+                          : 'Campus room / lab location'
+                      }
                       className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#202033] mb-1">Session Agenda / Description</label>
+                    <label className="block text-xs font-semibold text-[#202033] mb-1">
+                      Session Agenda / Description
+                    </label>
                     <textarea
                       rows={2}
                       value={description}
-                      onChange={e => setDescription(e.target.value)}
+                      onChange={(e) => setDescription(e.target.value)}
                       className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
                     />
                   </div>
@@ -318,10 +407,11 @@ export const ScheduleSessionModal: React.FC<ScheduleSessionModalProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="px-5 py-2.5 bg-[#7546D8] hover:bg-[#5425A8] text-white text-xs font-bold rounded-xl shadow-md transition-colors flex items-center gap-1.5 cursor-pointer"
+                      disabled={isSaving}
+                      className="px-5 py-2.5 bg-[#7546D8] hover:bg-[#5425A8] disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-md transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
                       <Calendar className="w-3.5 h-3.5" />
-                      <span>Confirm Session</span>
+                      <span>{isSaving ? 'Scheduling...' : 'Confirm Session'}</span>
                     </button>
                   </div>
                 </>

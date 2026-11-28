@@ -6,57 +6,72 @@ import {
   Video,
   MapPin,
   CheckCircle2,
-  XCircle,
   Star,
   ExternalLink,
-  MessageSquare,
-  Sparkles,
   Award,
-  X
+  X,
+  AlertCircle,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Student, LearningSession } from '../types';
-import { storage } from '../services/storage';
+import { cloudService } from '../services/cloudService';
 
 interface LearningSessionsProps {
   currentStudent: Student | null;
+  sessions: LearningSession[];
   onOpenScheduler: () => void;
-  onSessionsUpdated: () => void;
 }
 
 export const LearningSessions: React.FC<LearningSessionsProps> = ({
   currentStudent,
+  sessions,
   onOpenScheduler,
-  onSessionsUpdated,
 }) => {
   const [tab, setTab] = useState<'UPCOMING' | 'COMPLETED'>('UPCOMING');
   const [completingSession, setCompletingSession] = useState<LearningSession | null>(null);
   const [rating, setRating] = useState(5);
   const [feedbackNote, setFeedbackNote] = useState('');
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!currentStudent) return null;
 
-  const { upcoming, completed } = storage.getSessionsForStudent(currentStudent.id);
+  const upcoming = sessions.filter((s) => s.status === 'UPCOMING');
+  const completed = sessions.filter((s) => s.status === 'COMPLETED');
 
-  const handleConfirmComplete = () => {
+  const handleConfirmComplete = async () => {
     if (!completingSession) return;
 
-    storage.completeSession(completingSession.id, rating, feedbackNote);
-    confetti({
-      particleCount: 80,
-      spread: 70,
-      origin: { y: 0.6 }
-    });
-
-    setCompletingSession(null);
-    setFeedbackNote('');
-    setRating(5);
-    onSessionsUpdated();
+    try {
+      setIsBusy(true);
+      setError(null);
+      await cloudService.completeSession(completingSession, currentStudent, rating, feedbackNote);
+      confetti({
+        particleCount: 80,
+        spread: 70,
+        origin: { y: 0.6 },
+      });
+      setCompletingSession(null);
+      setFeedbackNote('');
+      setRating(5);
+      setTab('COMPLETED');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not complete session.');
+    } finally {
+      setIsBusy(false);
+    }
   };
 
-  const handleCancelSession = (sessionId: string) => {
-    storage.cancelSession(sessionId);
-    onSessionsUpdated();
+  const handleCancelSession = async (sessionId: string) => {
+    try {
+      setError(null);
+      setIsBusy(true);
+      await cloudService.cancelSession(sessionId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not cancel session.');
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   return (
@@ -69,11 +84,12 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
             <h1 className="text-xl font-extrabold text-[#202033]">Learning Sessions</h1>
           </div>
           <p className="text-xs text-[#77758A]">
-            Schedule and track structured 1-on-1 peer teaching exchanges. Completed sessions award +100 XP to the mentor!
+            Schedule and track structured 1-on-1 peer teaching exchanges synced across devices. Completed sessions award XP!
           </p>
         </div>
 
         <button
+          type="button"
           onClick={onOpenScheduler}
           className="flex items-center gap-2 px-5 py-2.5 bg-[#7546D8] hover:bg-[#5425A8] text-white text-xs font-bold rounded-xl shadow-md transition-all self-start md:self-auto cursor-pointer"
         >
@@ -82,9 +98,17 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
         </button>
       </div>
 
+      {error && (
+        <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
       {/* Segmented Filter */}
       <div className="flex items-center gap-2 p-1.5 bg-white rounded-2xl border border-gray-100 shadow-xs max-w-sm">
         <button
+          type="button"
           onClick={() => setTab('UPCOMING')}
           className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 ${
             tab === 'UPCOMING'
@@ -95,6 +119,7 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
           <span>Upcoming ({upcoming.length})</span>
         </button>
         <button
+          type="button"
           onClick={() => setTab('COMPLETED')}
           className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 ${
             tab === 'COMPLETED'
@@ -106,7 +131,7 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
         </button>
       </div>
 
-      {/* Sessions Grid */}
+      {/* Upcoming Sessions */}
       {tab === 'UPCOMING' && (
         <div className="space-y-4">
           {upcoming.length === 0 ? (
@@ -114,9 +139,10 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
               <CalendarDays className="w-10 h-10 text-gray-300 mx-auto" />
               <h3 className="text-sm font-bold text-[#202033]">No upcoming learning sessions</h3>
               <p className="text-xs text-[#77758A] max-w-md mx-auto">
-                Schedule a session with one of your accepted peer connections to practice coding, system design, or interview aptitude.
+                Schedule a session with one of your accepted peer connections to practice coding, system design, or interview skills.
               </p>
               <button
+                type="button"
                 onClick={onOpenScheduler}
                 className="mt-2 px-4 py-2 bg-[#FAF9FD] text-[#5425A8] border border-[#E9DDFC] rounded-xl text-xs font-bold hover:bg-[#E9DDFC] transition-colors cursor-pointer"
               >
@@ -124,7 +150,7 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
               </button>
             </div>
           ) : (
-            upcoming.map(sess => {
+            upcoming.map((sess) => {
               const isMentor = sess.mentorId === currentStudent.id;
               const peerName = isMentor ? sess.learnerName : sess.mentorName;
 
@@ -134,7 +160,7 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
                   className="bg-white rounded-2xl p-6 border border-gray-100 shadow-xs hover:border-[#E9DDFC] transition-all flex flex-col md:flex-row md:items-center justify-between gap-5"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <h3 className="text-base font-bold text-[#202033]">{sess.skillName}</h3>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -146,25 +172,29 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
                       <span className="text-xs text-[#77758A]">with {peerName}</span>
                     </div>
 
-                    <p className="text-xs text-[#77758A] leading-relaxed">
-                      {sess.description}
-                    </p>
+                    <p className="text-xs text-[#77758A] leading-relaxed">{sess.description}</p>
 
                     <div className="flex flex-wrap items-center gap-4 text-xs pt-1">
                       <span className="flex items-center gap-1.5 font-semibold text-[#202033]">
                         <Clock className="w-3.5 h-3.5 text-[#7546D8]" />
-                        <span>{sess.date} at {sess.time} ({sess.durationMinutes} minutes)</span>
+                        <span>
+                          {sess.date} at {sess.time} ({sess.durationMinutes} minutes)
+                        </span>
                       </span>
 
                       <span className="flex items-center gap-1.5 text-[#77758A]">
-                        {sess.mode === 'Online' ? <Video className="w-3.5 h-3.5 text-blue-500" /> : <MapPin className="w-3.5 h-3.5 text-amber-500" />}
+                        {sess.mode === 'Online' ? (
+                          <Video className="w-3.5 h-3.5 text-blue-500" />
+                        ) : (
+                          <MapPin className="w-3.5 h-3.5 text-amber-500" />
+                        )}
                         <span>{sess.meetingLinkOrVenue}</span>
                       </span>
                     </div>
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {sess.mode === 'Online' && sess.meetingLinkOrVenue.startsWith('http') && (
                       <a
                         href={sess.meetingLinkOrVenue}
@@ -177,17 +207,21 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
                       </a>
                     )}
                     <button
-                      onClick={() => handleCancelSession(sess.id)}
-                      className="px-3 py-2 text-xs font-semibold text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer"
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleCancelSession(sess.id)}
+                      className="px-3 py-2 text-xs font-semibold text-gray-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
+                      type="button"
+                      disabled={isBusy}
                       onClick={() => setCompletingSession(sess)}
-                      className="px-4 py-2 bg-[#16A36A] hover:bg-green-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                      className="px-4 py-2 bg-[#16A36A] hover:bg-green-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Mark Complete (+100 XP)</span>
+                      <span>Mark Complete (+{isMentor ? '100' : '50'} XP)</span>
                     </button>
                   </div>
                 </div>
@@ -197,16 +231,17 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
         </div>
       )}
 
+      {/* Completed Sessions */}
       {tab === 'COMPLETED' && (
         <div className="space-y-4">
           {completed.length === 0 ? (
             <div className="bg-white rounded-3xl p-12 text-center border border-gray-100">
               <CheckCircle2 className="w-10 h-10 text-gray-300 mx-auto mb-2" />
               <p className="text-sm font-bold text-[#202033]">No completed sessions yet</p>
-              <p className="text-xs text-[#77758A]">Completed sessions and mentor ratings will be recorded here.</p>
+              <p className="text-xs text-[#77758A]">Completed sessions and ratings will be recorded here.</p>
             </div>
           ) : (
-            completed.map(sess => {
+            completed.map((sess) => {
               const isMentor = sess.mentorId === currentStudent.id;
               const peerName = isMentor ? sess.learnerName : sess.mentorName;
 
@@ -239,7 +274,7 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
                     </div>
                     <div className="flex items-center gap-1 text-[#16A36A] font-mono">
                       <Award className="w-4 h-4" />
-                      <span>+100 XP Earned</span>
+                      <span>+{isMentor ? '100' : '50'} XP Earned</span>
                     </div>
                   </div>
                 </div>
@@ -261,7 +296,7 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
                     <h3 className="text-base font-bold">Complete Learning Session</h3>
                   </div>
                   <p className="text-xs text-green-100">
-                    Verify session completion and award XP points to both participants.
+                    Verify session completion and record your peer review.
                   </p>
                 </div>
                 <button
@@ -281,7 +316,7 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
                   Rate this peer session:
                 </label>
                 <div className="flex items-center gap-2">
-                  {[1, 2, 3, 4, 5].map(star => (
+                  {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       key={star}
                       type="button"
@@ -302,7 +337,7 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
                 <textarea
                   rows={3}
                   value={feedbackNote}
-                  onChange={e => setFeedbackNote(e.target.value)}
+                  onChange={(e) => setFeedbackNote(e.target.value)}
                   placeholder="What was covered? Any highlights or exercises completed?"
                   className="w-full p-3 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#16A36A]"
                 />
@@ -314,7 +349,7 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
                   <span>XP Award Rule</span>
                 </p>
                 <p className="text-[11px] mt-0.5">
-                  The mentor receives +100 XP, and the learner receives +50 XP towards the campus leaderboard.
+                  Mentors receive +100 XP and learners receive +50 XP upon completing a verified peer session.
                 </p>
               </div>
 
@@ -328,10 +363,11 @@ export const LearningSessions: React.FC<LearningSessionsProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={handleConfirmComplete}
-                  className="px-5 py-2.5 bg-[#16A36A] hover:bg-green-700 text-white text-xs font-bold rounded-xl shadow-md cursor-pointer"
+                  disabled={isBusy}
+                  onClick={() => void handleConfirmComplete()}
+                  className="px-5 py-2.5 bg-[#16A36A] hover:bg-green-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-md cursor-pointer"
                 >
-                  Confirm &amp; Award XP
+                  {isBusy ? 'Saving...' : 'Confirm & Award XP'}
                 </button>
               </div>
             </div>

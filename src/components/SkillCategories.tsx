@@ -8,88 +8,81 @@ import {
   Sparkles,
   Users,
   Search,
-  ArrowRight,
   ChevronRight,
-  BookOpen
 } from 'lucide-react';
-import { SkillCategoryName } from '../types';
-import { storage } from '../services/storage';
+import { SkillCategoryName, SkillItem, Student } from '../types';
+import { INITIAL_SKILLS } from '../data/initialData';
 
 interface SkillCategoriesProps {
+  students: Student[];
+  catalogSkills: SkillItem[];
   onSelectCategory: (category: SkillCategoryName) => void;
 }
 
-export const SkillCategories: React.FC<SkillCategoriesProps> = ({ onSelectCategory }) => {
+export const SkillCategories: React.FC<SkillCategoriesProps> = ({
+  students,
+  catalogSkills,
+  onSelectCategory,
+}) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const students = storage.getStudents();
-  const allSkills = storage.getAllSkills();
+  const allSkills = catalogSkills.length > 0 ? catalogSkills : INITIAL_SKILLS;
 
   const categoriesData: {
     name: SkillCategoryName;
-    icon: any;
+    icon: React.ComponentType<{ className?: string }>;
     color: string;
-    bgGradient: string;
     description: string;
   }[] = [
     {
       name: 'Programming',
       icon: Code2,
       color: '#7546D8',
-      bgGradient: 'from-[#7546D8]/10 to-[#5425A8]/5',
-      description: 'Core logic, data structures, backend engineering and software architecture.'
+      description: 'Core logic, data structures, backend engineering and software architecture.',
     },
     {
       name: 'Web Development',
       icon: Grid,
       color: '#5425A8',
-      bgGradient: 'from-[#5425A8]/10 to-[#7546D8]/5',
-      description: 'Modern frontend layouts, responsive UI frameworks, and web standards.'
+      description: 'Modern frontend layouts, responsive UI frameworks, and web standards.',
     },
     {
       name: 'Data and AI',
       icon: Brain,
       color: '#16A36A',
-      bgGradient: 'from-emerald-500/10 to-teal-500/5',
-      description: 'Machine learning algorithms, data analytics, predictive models, and AI pipelines.'
+      description: 'Machine learning algorithms, data analytics, predictive models, and AI pipelines.',
     },
     {
       name: 'Career Skills',
       icon: Award,
       color: '#F5A623',
-      bgGradient: 'from-amber-500/10 to-orange-500/5',
-      description: 'Campus placement aptitude, technical interview drills, and ATS-optimized resume building.'
+      description: 'Campus placement aptitude, technical interview drills, and ATS-optimized resume building.',
     },
     {
       name: 'Communication',
       icon: Users,
       color: '#E05252',
-      bgGradient: 'from-rose-500/10 to-red-500/5',
-      description: 'Public speaking confidence, presentation polish, and articulate technical storytelling.'
+      description: 'Public speaking confidence, presentation polish, and articulate technical storytelling.',
     },
     {
       name: 'Creative',
       icon: Sparkles,
       color: '#A78BFA',
-      bgGradient: 'from-purple-500/10 to-indigo-500/5',
-      description: 'UI/UX wireframing in Figma, visual design, slide deck graphics, and multimedia editing.'
+      description: 'UI/UX wireframing in Figma, visual design, slide deck graphics, and multimedia editing.',
     },
     {
       name: 'Cloud and DevOps',
       icon: Rocket,
       color: '#2563EB',
-      bgGradient: 'from-blue-500/10 to-indigo-500/5',
-      description: 'AWS infrastructure, Docker containers, Kubernetes orchestration, Git version control.'
-    }
+      description: 'Cloud infrastructure, containers, CI/CD pipelines, and Git version control.',
+    },
   ];
 
-  const filteredCategories = categoriesData.filter(c => {
+  const filteredCategories = categoriesData.filter((c) => {
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
       const matchName = c.name.toLowerCase().includes(q);
       const matchDesc = c.description.toLowerCase().includes(q);
-      const matchSkill = allSkills.some(
-        s => s.category === c.name && s.name.toLowerCase().includes(q)
-      );
+      const matchSkill = allSkills.some((s) => s.category === c.name && s.name.toLowerCase().includes(q));
       return matchName || matchDesc || matchSkill;
     }
     return true;
@@ -105,18 +98,17 @@ export const SkillCategories: React.FC<SkillCategoriesProps> = ({ onSelectCatego
             <h1 className="text-xl font-extrabold text-[#202033]">Skill Categories</h1>
           </div>
           <p className="text-xs text-[#77758A]">
-            Explore 7 distinct categories spanning engineering, intelligence, design, and career growth.
+            Explore 7 distinct categories spanning engineering, AI, design, and career growth.
           </p>
         </div>
 
-        {/* Search */}
         <div className="relative w-full md:w-72">
           <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3" />
           <input
             type="text"
             placeholder="Search categories or skills..."
             value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
+            onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-9 pr-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
           />
         </div>
@@ -124,19 +116,15 @@ export const SkillCategories: React.FC<SkillCategoriesProps> = ({ onSelectCatego
 
       {/* Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredCategories.map(cat => {
+        {filteredCategories.map((cat) => {
           const Icon = cat.icon;
-          const skillsInCat = allSkills.filter(s => s.category === cat.name);
+          const skillsInCat = allSkills.filter((s) => s.category === cat.name);
 
-          // Calculate mentors and learners in this category across students
           let mentorCount = 0;
           let learnerCount = 0;
-
-          students.forEach(s => {
-            const teaches = s.skills.some(sk => sk.category === cat.name && sk.type === 'TEACH');
-            const learns = s.skills.some(sk => sk.category === cat.name && sk.type === 'LEARN');
-            if (teaches) mentorCount++;
-            if (learns) learnerCount++;
+          students.forEach((s) => {
+            if (s.skills.some((sk) => sk.category === cat.name && sk.type === 'TEACH')) mentorCount++;
+            if (s.skills.some((sk) => sk.category === cat.name && sk.type === 'LEARN')) learnerCount++;
           });
 
           return (
@@ -145,7 +133,6 @@ export const SkillCategories: React.FC<SkillCategoriesProps> = ({ onSelectCatego
               className="bg-white rounded-3xl p-6 border border-gray-100 shadow-xs hover:shadow-lg hover:border-[#E9DDFC] transition-all flex flex-col justify-between group"
             >
               <div>
-                {/* Header */}
                 <div className="flex items-center justify-between mb-4">
                   <div
                     className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-transform"
@@ -162,17 +149,14 @@ export const SkillCategories: React.FC<SkillCategoriesProps> = ({ onSelectCatego
                 <h3 className="text-base font-bold text-[#202033] group-hover:text-[#7546D8] transition-colors">
                   {cat.name}
                 </h3>
-                <p className="text-xs text-[#77758A] mt-1 leading-relaxed">
-                  {cat.description}
-                </p>
+                <p className="text-xs text-[#77758A] mt-1 leading-relaxed">{cat.description}</p>
 
-                {/* Popular Skills Chips */}
                 <div className="mt-4 pt-3 border-t border-gray-100">
                   <span className="text-[10px] font-bold text-[#77758A] uppercase tracking-wider block mb-2">
                     Included Skills:
                   </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {skillsInCat.map(s => (
+                    {skillsInCat.map((s) => (
                       <span
                         key={s.id}
                         className="text-[11px] px-2.5 py-1 bg-[#F8F7FC] text-[#5425A8] rounded-lg font-medium border border-gray-100"
@@ -184,8 +168,8 @@ export const SkillCategories: React.FC<SkillCategoriesProps> = ({ onSelectCatego
                 </div>
               </div>
 
-              {/* Action Button */}
               <button
+                type="button"
                 onClick={() => onSelectCategory(cat.name)}
                 className="w-full mt-6 py-2.5 bg-[#FAF9FD] hover:bg-[#7546D8] text-[#5425A8] hover:text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-[#E9DDFC] hover:border-transparent"
               >

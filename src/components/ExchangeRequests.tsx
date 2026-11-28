@@ -2,88 +2,85 @@ import React, { useState } from 'react';
 import {
   ArrowRightLeft,
   CheckCircle2,
-  XCircle,
   Clock,
   Calendar,
   Send,
   Inbox,
   Check,
   X,
-  Repeat,
-  AlertCircle
+  MessageSquare,
 } from 'lucide-react';
 import { Student, ExchangeRequest } from '../types';
-import { storage } from '../services/storage';
-import { api } from '../services/api';
+import { cloudService } from '../services/cloudService';
 
 interface ExchangeRequestsProps {
   currentStudent: Student | null;
-  requests?: ExchangeRequest[];
-  isBackendSession: boolean;
+  requests: ExchangeRequest[];
   loadError?: string | null;
   onOpenChat: (request: ExchangeRequest) => void;
   onClose: () => void;
-  onScheduleSession: (peerId?: string, defaultSkill?: string) => void;
-  onRequestsUpdated: () => void | Promise<void>;
+  onScheduleSession: (peerId?: string, defaultSkill?: string, requestId?: string) => void;
 }
 
 export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
   currentStudent,
   requests,
-  isBackendSession,
   loadError,
   onOpenChat,
   onClose,
   onScheduleSession,
-  onRequestsUpdated,
 }) => {
   const [activeTab, setActiveTab] = useState<'INCOMING' | 'SENT' | 'ACCEPTED' | 'HISTORY'>('INCOMING');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
 
   if (!currentStudent) return null;
 
-  const allRequests = requests ?? storage.getRequests();
-  const incoming = allRequests.filter(r => r.receiverId === currentStudent.id && r.status === 'PENDING');
-  const sent = allRequests.filter(r => r.senderId === currentStudent.id && r.status === 'PENDING');
-  const accepted = allRequests.filter(
-    r => (r.senderId === currentStudent.id || r.receiverId === currentStudent.id) && r.status === 'ACCEPTED'
+  const incoming = requests.filter((r) => r.receiverId === currentStudent.id && r.status === 'PENDING');
+  const sent = requests.filter((r) => r.senderId === currentStudent.id && r.status === 'PENDING');
+  const accepted = requests.filter(
+    (r) => (r.senderId === currentStudent.id || r.receiverId === currentStudent.id) && r.status === 'ACCEPTED'
   );
-  const history = allRequests.filter(
-    r =>
+  const history = requests.filter(
+    (r) =>
       (r.senderId === currentStudent.id || r.receiverId === currentStudent.id) &&
       (r.status === 'REJECTED' || r.status === 'CANCELLED')
   );
 
-  const handleAccept = async (reqId: string) => {
+  const handleAccept = async (req: ExchangeRequest) => {
     try {
       setActionError(null);
-      if (isBackendSession) await api.acceptRequest(reqId);
-      else storage.acceptExchangeRequest(reqId);
-      await onRequestsUpdated();
+      setBusyRequestId(req.id);
+      await cloudService.acceptExchangeRequest(req, currentStudent);
+      setActiveTab('ACCEPTED');
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Could not accept this request.');
+    } finally {
+      setBusyRequestId(null);
     }
   };
 
-  const handleReject = async (reqId: string) => {
+  const handleReject = async (req: ExchangeRequest) => {
     try {
       setActionError(null);
-      if (isBackendSession) await api.rejectRequest(reqId);
-      else storage.rejectExchangeRequest(reqId);
-      await onRequestsUpdated();
+      setBusyRequestId(req.id);
+      await cloudService.rejectExchangeRequest(req, currentStudent);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Could not decline this request.');
+    } finally {
+      setBusyRequestId(null);
     }
   };
 
   const handleCancel = async (reqId: string) => {
     try {
       setActionError(null);
-      if (isBackendSession) await api.cancelRequest(reqId);
-      else storage.cancelExchangeRequest(reqId);
-      await onRequestsUpdated();
+      setBusyRequestId(reqId);
+      await cloudService.cancelExchangeRequest(reqId);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Could not cancel this request.');
+    } finally {
+      setBusyRequestId(null);
     }
   };
 
@@ -97,7 +94,7 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
             <h1 className="text-xl font-extrabold text-[#202033]">Peer Exchange Requests</h1>
           </div>
           <p className="text-xs text-[#77758A]">
-            Manage incoming proposals, monitor sent requests, and view accepted connections to schedule learning sessions.
+            Accept incoming proposals to unlock real-time cross-device peer chat, shared study notes, and session scheduling.
           </p>
         </div>
 
@@ -122,6 +119,7 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
       {/* Tabs */}
       <div className="flex flex-wrap items-center gap-2 p-1.5 bg-white rounded-2xl border border-gray-100 shadow-xs">
         <button
+          type="button"
           onClick={() => setActiveTab('INCOMING')}
           className={`px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 ${
             activeTab === 'INCOMING'
@@ -134,6 +132,7 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('SENT')}
           className={`px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 ${
             activeTab === 'SENT'
@@ -146,6 +145,7 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('ACCEPTED')}
           className={`px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 ${
             activeTab === 'ACCEPTED'
@@ -158,6 +158,7 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('HISTORY')}
           className={`px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 ${
             activeTab === 'HISTORY'
@@ -169,12 +170,14 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
         </button>
       </div>
 
-      {/* Requests Content */}
+      {/* Error Alert */}
       {(loadError || actionError) && (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
           {actionError || loadError}
         </p>
       )}
+
+      {/* INCOMING TAB */}
       {activeTab === 'INCOMING' && (
         <div className="space-y-4">
           {incoming.length === 0 ? (
@@ -182,11 +185,11 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
               <Inbox className="w-10 h-10 text-gray-300 mx-auto" />
               <p className="text-sm font-bold text-[#202033]">No pending incoming exchange requests</p>
               <p className="text-xs text-[#77758A]">
-                When fellow students discover your skills and propose an exchange, their requests will appear here.
+                When fellow students discover your skills and propose an exchange, their requests appear here in real time.
               </p>
             </div>
           ) : (
-            incoming.map(req => (
+            incoming.map((req) => (
               <div
                 key={req.id}
                 className="bg-white rounded-2xl p-5 border border-[#E9DDFC] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -205,7 +208,6 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
                     </div>
                   </div>
 
-                  {/* Skills Exchange Pair */}
                   <div className="flex flex-wrap items-center gap-2 text-xs bg-[#FAF9FD] p-3 rounded-xl border border-gray-100">
                     <span className="text-[#16A36A] font-bold">They will teach you: {req.teachingSkill}</span>
                     <span className="text-gray-400">⇄</span>
@@ -214,24 +216,26 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
                     <span className="text-[#77758A]">Mode: {req.preferredMode}</span>
                   </div>
 
-                  {req.message && (
-                    <p className="text-xs text-[#77758A] italic">"{req.message}"</p>
-                  )}
+                  {req.message && <p className="text-xs text-[#77758A] italic">"{req.message}"</p>}
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
                   <button
-                    onClick={() => handleReject(req.id)}
-                    className="px-4 py-2 border border-gray-200 text-[#77758A] hover:bg-red-50 hover:text-red-600 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                    type="button"
+                    disabled={busyRequestId === req.id}
+                    onClick={() => void handleReject(req)}
+                    className="px-4 py-2 border border-gray-200 text-[#77758A] hover:bg-red-50 hover:text-red-600 disabled:opacity-50 rounded-xl text-xs font-bold transition-colors cursor-pointer"
                   >
                     Decline
                   </button>
                   <button
-                    onClick={() => void handleAccept(req.id)}
-                    className="px-5 py-2 bg-[#7546D8] hover:bg-[#5425A8] text-white rounded-xl text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
+                    type="button"
+                    disabled={busyRequestId === req.id}
+                    onClick={() => void handleAccept(req)}
+                    className="px-5 py-2 bg-[#7546D8] hover:bg-[#5425A8] disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
                     <Check className="w-4 h-4" />
-                    <span>Accept Exchange</span>
+                    <span>{busyRequestId === req.id ? 'Accepting...' : 'Accept Exchange'}</span>
                   </button>
                 </div>
               </div>
@@ -240,6 +244,7 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
         </div>
       )}
 
+      {/* SENT TAB */}
       {activeTab === 'SENT' && (
         <div className="space-y-4">
           {sent.length === 0 ? (
@@ -249,7 +254,7 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
               <p className="text-xs text-[#77758A]">Browse Talent Profiles or Smart Matching to propose new exchanges.</p>
             </div>
           ) : (
-            sent.map(req => (
+            sent.map((req) => (
               <div
                 key={req.id}
                 className="bg-white rounded-2xl p-5 border border-gray-100 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -282,10 +287,12 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
 
                 <div className="flex items-center gap-2 shrink-0">
                   <button
-                    onClick={() => handleCancel(req.id)}
-                    className="px-4 py-2 border border-gray-200 text-red-600 hover:bg-red-50 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                    type="button"
+                    disabled={busyRequestId === req.id}
+                    onClick={() => void handleCancel(req.id)}
+                    className="px-4 py-2 border border-gray-200 text-red-600 hover:bg-red-50 disabled:opacity-50 rounded-xl text-xs font-bold transition-colors cursor-pointer"
                   >
-                    Cancel Request
+                    {busyRequestId === req.id ? 'Cancelling...' : 'Cancel Request'}
                   </button>
                 </div>
               </div>
@@ -294,6 +301,7 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
         </div>
       )}
 
+      {/* ACCEPTED TAB */}
       {activeTab === 'ACCEPTED' && (
         <div className="space-y-4">
           {accepted.length === 0 ? (
@@ -301,11 +309,11 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
               <CheckCircle2 className="w-10 h-10 text-gray-300 mx-auto" />
               <p className="text-sm font-bold text-[#202033]">No accepted connections yet</p>
               <p className="text-xs text-[#77758A]">
-                Once a request is accepted, both students can schedule structured learning sessions.
+                Once a request is accepted, both students can chat live across devices and schedule learning sessions.
               </p>
             </div>
           ) : (
-            accepted.map(req => {
+            accepted.map((req) => {
               const otherStudentId = req.senderId === currentStudent.id ? req.receiverId : req.senderId;
               const otherStudentName = req.senderId === currentStudent.id ? req.receiverName : req.senderName;
               const otherStudentCollege = req.senderId === currentStudent.id ? req.receiverCollege : req.senderCollege;
@@ -332,23 +340,28 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-xs bg-white p-3 rounded-xl border border-gray-100">
-                      <span className="text-[#16A36A] font-bold">Skills: {req.teachingSkill} ⇄ {req.learningSkill}</span>
+                      <span className="text-[#16A36A] font-bold">
+                        Skills: {req.teachingSkill} ⇄ {req.learningSkill}
+                      </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
-                      onClick={() => onScheduleSession(otherStudentId, req.learningSkill)}
+                      type="button"
+                      onClick={() => onOpenChat(req)}
+                      className="px-5 py-2.5 bg-[#16A36A] hover:bg-green-700 text-white rounded-xl text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Open Private Chat</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onScheduleSession(otherStudentId, req.learningSkill, req.id)}
                       className="px-5 py-2.5 bg-[#7546D8] hover:bg-[#5425A8] text-white rounded-xl text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
                       <Calendar className="w-3.5 h-3.5" />
-                      <span>Schedule Learning Session</span>
-                    </button>
-                    <button
-                      onClick={() => onOpenChat(req)}
-                      className="px-5 py-2.5 bg-[#FAF9FD] hover:bg-[#E9DDFC] text-[#5425A8] border border-[#E9DDFC] rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                    >
-                      Open Private Chat
+                      <span>Schedule Session</span>
                     </button>
                   </div>
                 </div>
@@ -358,6 +371,7 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
         </div>
       )}
 
+      {/* HISTORY TAB */}
       {activeTab === 'HISTORY' && (
         <div className="space-y-4">
           {history.length === 0 ? (
@@ -365,11 +379,18 @@ export const ExchangeRequests: React.FC<ExchangeRequestsProps> = ({
               <p className="text-sm font-bold text-[#202033]">No past rejected or cancelled requests</p>
             </div>
           ) : (
-            history.map(req => (
-              <div key={req.id} className="bg-white rounded-2xl p-4 border border-gray-100 text-xs text-[#77758A] flex items-center justify-between">
+            history.map((req) => (
+              <div
+                key={req.id}
+                className="bg-white rounded-2xl p-4 border border-gray-100 text-xs text-[#77758A] flex items-center justify-between"
+              >
                 <div>
-                  <span className="font-bold text-[#202033]">{req.senderName} ⇄ {req.receiverName}</span>
-                  <span className="ml-2">({req.teachingSkill} for {req.learningSkill})</span>
+                  <span className="font-bold text-[#202033]">
+                    {req.senderName} ⇄ {req.receiverName}
+                  </span>
+                  <span className="ml-2">
+                    ({req.teachingSkill} for {req.learningSkill})
+                  </span>
                 </div>
                 <span className="font-semibold text-red-600 bg-red-50 px-2.5 py-0.5 rounded-full uppercase text-[10px]">
                   {req.status}

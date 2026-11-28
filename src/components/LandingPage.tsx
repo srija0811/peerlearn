@@ -6,29 +6,23 @@ import {
   CheckCircle2,
   Users,
   Repeat,
-  Calendar,
   Award,
   ChevronRight,
-  Shield,
-  BookOpen,
   Code2,
   Brain,
-  Rocket
+  Rocket,
 } from 'lucide-react';
-import { INITIAL_SKILLS } from '../data/initialData';
 
 interface LandingPageProps {
   onGetStarted: () => void;
   onExploreSkills: () => void;
   onOpenAuth: (mode: 'LOGIN' | 'REGISTER' | 'ADMIN') => void;
-  onOpenDevOps: () => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   onGetStarted,
   onExploreSkills,
   onOpenAuth,
-  onOpenDevOps,
 }) => {
   return (
     <div className="min-h-screen bg-[#F8F7FC] text-[#202033] flex flex-col">
@@ -62,19 +56,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {/* Action CTAs */}
           <div className="flex items-center gap-3">
             <button
-              onClick={onOpenDevOps}
-              className="hidden lg:flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#5425A8] bg-[#FAF9FD] border border-[#E9DDFC] rounded-xl hover:bg-[#E9DDFC] transition-colors cursor-pointer"
-            >
-              <Code2 className="w-3.5 h-3.5 text-[#7546D8]" />
-              <span>Spring Boot Source</span>
-            </button>
-            <button
+              type="button"
               onClick={() => onOpenAuth('LOGIN')}
               className="px-4 py-2 text-xs font-bold text-[#7546D8] hover:bg-[#FAF9FD] rounded-xl transition-colors cursor-pointer"
             >
               Sign In
             </button>
             <button
+              type="button"
               onClick={() => onOpenAuth('REGISTER')}
               className="px-4 py-2 text-xs font-bold bg-[#7546D8] hover:bg-[#5425A8] text-white rounded-xl shadow-md transition-all cursor-pointer"
             >
@@ -86,17 +75,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
       {/* Hero Section */}
       <section id="home" className="relative pt-12 pb-20 overflow-hidden bg-gradient-to-b from-white to-[#F8F7FC]">
-        {/* Ambient Gradient Blobs */}
         <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#E9DDFC]/50 rounded-full blur-3xl -z-10 pointer-events-none" />
         <div className="absolute top-20 left-10 w-80 h-80 bg-[#A78BFA]/20 rounded-full blur-3xl -z-10 pointer-events-none" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            {/* Left Column: Heading and CTAs */}
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#E9DDFC] text-[#5425A8] text-xs font-bold">
                 <Sparkles className="w-3.5 h-3.5 text-[#7546D8]" />
-                <span>Zero-Cost Student-to-Student Skill Exchange</span>
+                <span>Real-Time Cloud Student Skill Exchange</span>
               </div>
 
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-[#202033] tracking-tight leading-[1.15]">
@@ -107,11 +94,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </h1>
 
               <p className="text-base sm:text-lg text-[#77758A] leading-relaxed max-w-xl">
-                Connect with fellow students, exchange knowledge, teach what you know, and learn what you love. No money exchanged—just pure reciprocal growth.
+                Connect with fellow students across devices, propose skill swaps, accept exchange requests, and collaborate in real-time private peer chat and shared study notes.
               </p>
 
               <div className="flex flex-wrap items-center gap-4 pt-2">
                 <button
+                  type="button"
                   onClick={onGetStarted}
                   className="px-6 py-3.5 bg-[#7546D8] hover:bg-[#5425A8] text-white text-sm font-bold rounded-xl shadow-lg shadow-[#7546D8]/25 hover:shadow-xl hover:shadow-[#7546D8]/30 transition-all flex items-center gap-2 cursor-pointer group"
                 >
@@ -119,6 +107,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                 </button>
                 <button
+                  type="button"
                   onClick={onExploreSkills}
                   className="px-6 py-3.5 bg-white hover:bg-[#FAF9FD] text-[#202033] border border-gray-200 text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer"
                 >
@@ -126,15 +115,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </button>
               </div>
 
-              {/* Trust Indicators */}
               <div className="grid grid-cols-3 gap-6 pt-6 border-t border-gray-100 text-xs">
                 <div>
                   <p className="text-xl font-extrabold text-[#202033] font-mono">100%</p>
                   <p className="text-[#77758A]">Free Peer Learning</p>
                 </div>
                 <div>
-                  <p className="text-xl font-extrabold text-[#202033] font-mono">30+ Skills</p>
-                  <p className="text-[#77758A]">7 Broad Categories</p>
+                  <p className="text-xl font-extrabold text-[#202033] font-mono">Live Sync</p>
+                  <p className="text-[#77758A]">Cross-Device Peer Chat</p>
                 </div>
                 <div>
                   <p className="text-xl font-extrabold text-[#202033] font-mono">Mutual Match</p>
@@ -143,7 +131,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
             </div>
 
-            {/* Right Column: Live Interactive Mutual Match Visual Demonstration */}
+            {/* Right Column: Live Interactive Mutual Match Preview */}
             <div className="lg:col-span-5">
               <div className="bg-white rounded-3xl p-6 shadow-xl border border-[#E9DDFC] relative">
                 <div className="flex items-center justify-between pb-4 border-b border-gray-100">
@@ -156,9 +144,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </span>
                 </div>
 
-                {/* Match Demonstration */}
                 <div className="space-y-4 py-4">
-                  {/* Student A */}
                   <div className="p-3.5 bg-[#F8F7FC] rounded-2xl border border-gray-100 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-[#7546D8] text-white flex items-center justify-center font-bold text-sm shadow">
@@ -175,14 +161,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
                   </div>
 
-                  {/* Exchange Bridge */}
                   <div className="flex items-center justify-center -my-2 relative z-10">
                     <div className="w-9 h-9 rounded-full bg-[#5425A8] text-white flex items-center justify-center shadow-lg border-2 border-white">
-                      <Repeat className="w-4 h-4 animate-spin-slow" />
+                      <Repeat className="w-4 h-4" />
                     </div>
                   </div>
 
-                  {/* Student B */}
                   <div className="p-3.5 bg-[#F8F7FC] rounded-2xl border border-gray-100 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-[#5425A8] text-white flex items-center justify-center font-bold text-sm shadow">
@@ -202,14 +186,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                 <div className="p-3 bg-[#E9DDFC]/50 rounded-xl text-center">
                   <p className="text-xs font-bold text-[#5425A8]">
-                    PeerLearn algorithm paired them instantly!
+                    Accept Request → Unlock Instant Peer Chat!
                   </p>
                   <p className="text-[11px] text-[#77758A]">
-                    Srija teaches Python to Rahul, while Rahul teaches Java to Srija.
+                    Message each other live from any browser or laptop and share study notes.
                   </p>
                 </div>
 
                 <button
+                  type="button"
                   onClick={onGetStarted}
                   className="w-full mt-4 py-2.5 bg-[#7546D8] hover:bg-[#5425A8] text-white text-xs font-bold rounded-xl shadow transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
@@ -233,12 +218,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               How PeerLearn Works
             </h2>
             <p className="text-sm text-[#77758A] mt-2">
-              Exchange skills seamlessly with students in your university network in four simple steps.
+              Exchange skills seamlessly with students across devices in four simple steps.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            {/* Step 1 */}
             <div className="bg-[#F8F7FC] p-6 rounded-2xl border border-gray-100 hover:border-[#E9DDFC] transition-all">
               <div className="w-12 h-12 rounded-xl bg-[#E9DDFC] text-[#5425A8] flex items-center justify-center font-bold text-lg mb-4">
                 01
@@ -249,36 +233,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </p>
             </div>
 
-            {/* Step 2 */}
             <div className="bg-[#F8F7FC] p-6 rounded-2xl border border-gray-100 hover:border-[#E9DDFC] transition-all">
               <div className="w-12 h-12 rounded-xl bg-[#E9DDFC] text-[#5425A8] flex items-center justify-center font-bold text-lg mb-4">
                 02
               </div>
               <h3 className="text-base font-bold text-[#202033] mb-2">Smart Matching</h3>
               <p className="text-xs text-[#77758A] leading-relaxed">
-                Our algorithm automatically calculates mutual matches where students complement each other's needs.
+                Our algorithm automatically calculates mutual matches where students complement each other&apos;s needs.
               </p>
             </div>
 
-            {/* Step 3 */}
             <div className="bg-[#F8F7FC] p-6 rounded-2xl border border-gray-100 hover:border-[#E9DDFC] transition-all">
               <div className="w-12 h-12 rounded-xl bg-[#E9DDFC] text-[#5425A8] flex items-center justify-center font-bold text-lg mb-4">
                 03
               </div>
-              <h3 className="text-base font-bold text-[#202033] mb-2">Connect &amp; Schedule</h3>
+              <h3 className="text-base font-bold text-[#202033] mb-2">Accept &amp; Chat Live</h3>
               <p className="text-xs text-[#77758A] leading-relaxed">
-                Send an exchange proposal, accept requests, and schedule online (Google Meet) or offline campus sessions.
+                Send an exchange proposal; once accepted, real-time private peer chat and shared notes unlock on both systems.
               </p>
             </div>
 
-            {/* Step 4 */}
             <div className="bg-[#F8F7FC] p-6 rounded-2xl border border-gray-100 hover:border-[#E9DDFC] transition-all">
               <div className="w-12 h-12 rounded-xl bg-[#E9DDFC] text-[#5425A8] flex items-center justify-center font-bold text-lg mb-4">
                 04
               </div>
-              <h3 className="text-base font-bold text-[#202033] mb-2">Level Up &amp; Earn XP</h3>
+              <h3 className="text-base font-bold text-[#202033] mb-2">Schedule &amp; Earn XP</h3>
               <p className="text-xs text-[#77758A] leading-relaxed">
-                Complete learning sessions to earn verified XP points, build mutual peer connections, and unlock mentor badges.
+                Schedule 1-on-1 sessions, complete exchanges to earn verified XP points, and unlock peer mentor badges.
               </p>
             </div>
           </div>
@@ -301,6 +282,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </p>
             </div>
             <button
+              type="button"
               onClick={onExploreSkills}
               className="mt-4 md:mt-0 text-xs font-bold text-[#7546D8] hover:text-[#5425A8] flex items-center gap-1 cursor-pointer"
             >
@@ -311,55 +293,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {[
-              {
-                name: 'Programming',
-                icon: Code2,
-                color: '#7546D8',
-                popular: ['Python', 'Java', 'C++', 'JavaScript'],
-                mentors: 14,
-                learners: 22
-              },
-              {
-                name: 'Data and AI',
-                icon: Brain,
-                color: '#5425A8',
-                popular: ['Machine Learning', 'Data Science', 'AI'],
-                mentors: 9,
-                learners: 18
-              },
-              {
-                name: 'Cloud and DevOps',
-                icon: Rocket,
-                color: '#16A36A',
-                popular: ['AWS', 'Docker', 'Kubernetes', 'Git'],
-                mentors: 11,
-                learners: 16
-              },
-              {
-                name: 'Career Skills',
-                icon: Award,
-                color: '#F5A623',
-                popular: ['Aptitude', 'Interview Prep', 'Resume Building'],
-                mentors: 12,
-                learners: 25
-              },
-              {
-                name: 'Creative & Design',
-                icon: Sparkles,
-                color: '#A78BFA',
-                popular: ['UI/UX Design', 'Canva', 'Graphic Design'],
-                mentors: 8,
-                learners: 15
-              },
-              {
-                name: 'Communication',
-                icon: Users,
-                color: '#E05252',
-                popular: ['Public Speaking', 'English Speaking', 'Presentations'],
-                mentors: 7,
-                learners: 13
-              }
-            ].map(cat => {
+              { name: 'Programming', icon: Code2, color: '#7546D8', popular: ['Python', 'Java', 'C++', 'JavaScript'] },
+              { name: 'Data and AI', icon: Brain, color: '#5425A8', popular: ['Machine Learning', 'Data Science', 'AI'] },
+              { name: 'Cloud and DevOps', icon: Rocket, color: '#16A36A', popular: ['AWS', 'Docker', 'Kubernetes', 'Git'] },
+              { name: 'Career Skills', icon: Award, color: '#F5A623', popular: ['Aptitude', 'Interview Prep', 'Resume Building'] },
+              { name: 'Creative & Design', icon: Sparkles, color: '#A78BFA', popular: ['UI/UX Design', 'Canva', 'Graphic Design'] },
+              { name: 'Communication', icon: Users, color: '#E05252', popular: ['Public Speaking', 'English Speaking', 'Presentations'] },
+            ].map((cat) => {
               const Icon = cat.icon;
               return (
                 <div
@@ -374,15 +314,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     >
                       <Icon className="w-5 h-5" />
                     </div>
-                    <span className="text-[11px] font-semibold text-[#77758A]">
-                      {cat.mentors} mentors · {cat.learners} learners
-                    </span>
                   </div>
                   <h3 className="text-base font-bold text-[#202033] group-hover:text-[#7546D8] transition-colors">
                     {cat.name}
                   </h3>
                   <div className="flex flex-wrap gap-1.5 mt-3">
-                    {cat.popular.map(s => (
+                    {cat.popular.map((s) => (
                       <span
                         key={s}
                         className="text-[11px] px-2 py-0.5 bg-[#F8F7FC] text-[#5425A8] rounded-md font-medium"
@@ -430,7 +367,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <h3 className="text-base font-bold text-[#202033] mb-2">Active Retention</h3>
               <p className="text-xs text-[#77758A] leading-relaxed">
-                Explaining concepts to peers consolidates your understanding and makes placement interview questions effortless.
+                Explaining concepts to peers consolidates your understanding and makes technical interviews effortless.
               </p>
             </div>
 
@@ -438,16 +375,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="w-10 h-10 rounded-xl bg-[#A78BFA] text-[#202033] flex items-center justify-center font-bold mb-4">
                 XP
               </div>
-              <h3 className="text-base font-bold text-[#202033] mb-2">Recognized Reputation</h3>
+              <h3 className="text-base font-bold text-[#202033] mb-2">Real-Time Cloud Collaboration</h3>
               <p className="text-xs text-[#77758A] leading-relaxed">
-                Earn verifiable points and mentor badges that demonstrate leadership, communication, and technical depth.
+                Chat live across different systems, share files and study notes, and schedule 1-on-1 sessions effortlessly.
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Student Testimonials */}
+      {/* Testimonials */}
       <section id="testimonials" className="py-20 bg-[#F8F7FC]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-16">
@@ -462,12 +399,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col justify-between">
               <p className="text-xs text-[#202033] leading-relaxed italic mb-6">
-                "Finding Rahul through the automatic mutual match was a game-changer. I taught him Python algorithmic logic, and he guided me through Spring Data JPA. We both prepared for our technical rounds together!"
+                &ldquo;Finding a reciprocal match was a game-changer. I taught Python algorithmic logic and got guided through system architecture and backend patterns.&rdquo;
               </p>
               <div className="flex items-center gap-3 pt-4 border-t border-gray-100">
-                <div className="w-9 h-9 rounded-full bg-[#7546D8] text-white font-bold flex items-center justify-center text-xs">
-                  S
-                </div>
+                <div className="w-9 h-9 rounded-full bg-[#7546D8] text-white font-bold flex items-center justify-center text-xs">S</div>
                 <div>
                   <p className="text-xs font-bold text-[#202033]">Srija Chinta</p>
                   <p className="text-[10px] text-[#77758A]">CSE · Vasavi College</p>
@@ -477,12 +412,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
             <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col justify-between">
               <p className="text-xs text-[#202033] leading-relaxed italic mb-6">
-                "Vikram helped me containerize my first Spring Boot application using Docker in a 1-hour peer session. Getting feedback from a student who already did an internship was 10x better than reading tutorials."
+                &ldquo;Once my exchange request was accepted, we jumped straight into Peer Chat, shared code snippets in Shared Notes, and knocked out our project together.&rdquo;
               </p>
               <div className="flex items-center gap-3 pt-4 border-t border-gray-100">
-                <div className="w-9 h-9 rounded-full bg-[#5425A8] text-white font-bold flex items-center justify-center text-xs">
-                  R
-                </div>
+                <div className="w-9 h-9 rounded-full bg-[#5425A8] text-white font-bold flex items-center justify-center text-xs">R</div>
                 <div>
                   <p className="text-xs font-bold text-[#202033]">Rahul Verma</p>
                   <p className="text-[10px] text-[#77758A]">IT · CBIT Hyderabad</p>
@@ -492,12 +425,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
             <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col justify-between">
               <p className="text-xs text-[#202033] leading-relaxed italic mb-6">
-                "Karthik conducted a mock HR interview and restructured my resume for ATS filters. I feel so much more confident heading into campus placement season."
+                &ldquo;Having a mock HR interview and ATS resume review from a senior peer gave me the confidence to ace campus placement season.&rdquo;
               </p>
               <div className="flex items-center gap-3 pt-4 border-t border-gray-100">
-                <div className="w-9 h-9 rounded-full bg-[#A78BFA] text-[#202033] font-bold flex items-center justify-center text-xs">
-                  A
-                </div>
+                <div className="w-9 h-9 rounded-full bg-[#A78BFA] text-[#202033] font-bold flex items-center justify-center text-xs">A</div>
                 <div>
                   <p className="text-xs font-bold text-[#202033]">Ananya Sharma</p>
                   <p className="text-[10px] text-[#77758A]">AI &amp; Data Science · Osmania Univ</p>
@@ -520,26 +451,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span className="font-bold text-base tracking-tight">PeerLearn</span>
               </div>
               <p className="text-xs text-gray-400 leading-relaxed">
-                Learn Together. Grow Together. Student skill exchange platform for peer-driven academic and career excellence.
+                Learn Together. Grow Together. Cloud-backed student skill exchange platform for real-time peer mentoring.
               </p>
             </div>
 
             <div>
               <p className="text-xs font-bold text-white uppercase tracking-wider mb-3">Core Modules</p>
               <ul className="space-y-2 text-xs text-gray-400">
-                <li>Smart Skill Matching</li>
+                <li>Smart Mutual Matching</li>
                 <li>Exchange Requests</li>
-                <li>Private Peer Chat</li>
+                <li>Real-Time Peer Chat &amp; Notes</li>
+                <li>1-on-1 Session Scheduling</li>
               </ul>
             </div>
 
             <div>
-              <p className="text-xs font-bold text-white uppercase tracking-wider mb-3">Academic DevOps</p>
+              <p className="text-xs font-bold text-white uppercase tracking-wider mb-3">Cloud Architecture</p>
               <ul className="space-y-2 text-xs text-gray-400">
-                <li>Java 21 &amp; Spring Boot 3.3</li>
-                <li>Spring Data JPA &amp; MySQL</li>
-                <li>Spring Security Role Auth</li>
-                <li>Thymeleaf Templates</li>
+                <li>Cloud Firestore Real-Time Sync</li>
+                <li>Verified Cloud Authentication</li>
+                <li>Cross-Device Private Messaging</li>
+                <li>Role-Protected Security Rules</li>
               </ul>
             </div>
 
@@ -547,30 +479,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <p className="text-xs font-bold text-white uppercase tracking-wider mb-3">Portals</p>
               <div className="space-y-2">
                 <button
+                  type="button"
                   onClick={() => onOpenAuth('LOGIN')}
                   className="block text-xs text-gray-400 hover:text-white transition-colors cursor-pointer"
                 >
                   Student Login
                 </button>
                 <button
+                  type="button"
                   onClick={() => onOpenAuth('REGISTER')}
                   className="block text-xs text-gray-400 hover:text-white transition-colors cursor-pointer"
                 >
                   Student Registration
                 </button>
                 <button
-                  onClick={onOpenDevOps}
+                  type="button"
+                  onClick={() => onOpenAuth('ADMIN')}
                   className="block text-xs text-[#E9DDFC] hover:underline cursor-pointer"
                 >
-                  Download Maven Project ZIP
+                  Administrator Console
                 </button>
               </div>
             </div>
           </div>
 
           <div className="pt-8 border-t border-gray-800 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-500 gap-4">
-            <p>&copy; 2026 PeerLearn Platform. Built for Student Skill Exchange &amp; Academic Case Studies.</p>
-            <p>Windows 11 Compatible · Java 21 · Maven</p>
+            <p>&copy; 2026 PeerLearn Platform. Real-Time Student Skill Exchange.</p>
+            <p>Cloud Synced · Instant Peer-to-Peer Messaging</p>
           </div>
         </div>
       </footer>

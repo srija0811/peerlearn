@@ -1,0 +1,298 @@
+{
+  "entities": {
+    "Student": {
+      "title": "Student",
+      "description": "Public peer profile for a student in the PeerLearn directory (no PII such as email or phone).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "collegeName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "branch": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "academicYear": { "type": "string", "enum": ["1st Year", "2nd Year", "3rd Year", "4th Year"] },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "avatarBg": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "bio": { "type": "string", "maxLength": 600 },
+        "availability": { "type": "string", "enum": ["Available", "Busy", "Weekends Only"] },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "xpPoints": { "type": "number" },
+        "completedSessionsCount": { "type": "number" },
+        "badges": { "type": "array", "description": "Up to 15 achievement badges" },
+        "skills": { "type": "array", "description": "Up to 30 StudentSkill items" },
+        "status": { "type": "string", "enum": ["ACTIVE", "DEACTIVATED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "name",
+        "collegeName",
+        "branch",
+        "academicYear",
+        "avatarBg",
+        "bio",
+        "availability",
+        "rating",
+        "reviewCount",
+        "xpPoints",
+        "completedSessionsCount",
+        "badges",
+        "skills",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentPrivate": {
+      "title": "StudentPrivate",
+      "description": "Isolated PII record for a student account (strictly owner and admin readable).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "ExchangeRequest": {
+      "title": "ExchangeRequest",
+      "description": "Skill exchange proposal between two students.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderCollege": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "senderAvatarBg": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "receiverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiverName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "receiverCollege": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "receiverAvatarBg": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "participants": { "type": "array", "description": "Exactly 2 UIDs: [senderId, receiverId]" },
+        "teachingSkill": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "learningSkill": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "preferredMode": { "type": "string", "enum": ["Online", "Offline", "Either"] },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "REJECTED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "senderId",
+        "senderName",
+        "senderCollege",
+        "senderAvatarBg",
+        "receiverId",
+        "receiverName",
+        "receiverCollege",
+        "receiverAvatarBg",
+        "participants",
+        "teachingSkill",
+        "learningSkill",
+        "message",
+        "preferredMode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time private peer-to-peer chat message under an accepted exchange request.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "participants": { "type": "array", "description": "Exactly 2 UIDs matching the parent ExchangeRequest" },
+        "text": { "type": "string", "maxLength": 2000 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentSize": { "type": "number" },
+        "attachmentDataUrl": { "type": "string", "maxLength": 650000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "senderId", "senderName", "participants", "text", "createdAt"]
+    },
+    "SharedNote": {
+      "title": "SharedNote",
+      "description": "Shared study note, code snippet, or resource link under an accepted exchange request.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "participants": { "type": "array", "description": "Exactly 2 UIDs matching the parent ExchangeRequest" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "skillName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["NOTE", "CODE", "RESOURCE_LINK"] },
+        "url": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "authorId", "authorName", "participants", "title", "content", "skillName", "type", "createdAt"]
+    },
+    "LearningSession": {
+      "title": "LearningSession",
+      "description": "Scheduled 1-on-1 peer learning session between connected students.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "maxLength": 128 },
+        "mentorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mentorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "learnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "learnerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "participants": { "type": "array", "description": "Exactly 2 UIDs: [mentorId, learnerId]" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "skillName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "date": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "time": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "durationMinutes": { "type": "number" },
+        "mode": { "type": "string", "enum": ["Online", "Offline"] },
+        "meetingLinkOrVenue": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["UPCOMING", "COMPLETED", "CANCELLED"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "mentorRating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "mentorId",
+        "mentorName",
+        "learnerId",
+        "learnerName",
+        "participants",
+        "createdBy",
+        "skillName",
+        "date",
+        "time",
+        "durationMinutes",
+        "mode",
+        "meetingLinkOrVenue",
+        "description",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentNotification": {
+      "title": "StudentNotification",
+      "description": "Real-time notification delivered to a student for requests, acceptances, messages, or sessions.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "type": { "type": "string", "enum": ["REQUEST_RECEIVED", "REQUEST_ACCEPTED", "REQUEST_REJECTED", "SESSION_SCHEDULED", "NEW_MESSAGE"] },
+        "relatedRequestId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "senderId", "title", "message", "type", "read", "createdAt", "updatedAt"]
+    },
+    "CatalogSkill": {
+      "title": "CatalogSkill",
+      "description": "Admin-managed skill catalog entry.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["Programming", "Web Development", "Data and AI", "Career Skills", "Communication", "Creative", "Cloud and DevOps"] },
+        "popular": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "popular", "active", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Platform-wide campus announcement created by an administrator.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "priority": { "type": "string", "enum": ["NORMAL", "HIGH", "URGENT"] },
+        "author": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "content", "priority", "author", "active", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Session review submitted by a student.",
+      "type": "object",
+      "properties": {
+        "fromStudentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromStudentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "toStudentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toStudentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 1000 },
+        "date": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromStudentId", "fromStudentName", "toStudentId", "toStudentName", "rating", "comment", "date", "active", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator membership document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["ADMIN"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Public student directory profiles (PII-free)."
+    },
+    "/studentPrivate/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentPrivate" },
+      "description": "Private PII records (email) accessible only to the owner or an admin."
+    },
+    "/exchangeRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ExchangeRequest" },
+      "description": "Peer-to-peer skill exchange requests."
+    },
+    "/exchangeRequests/{requestId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time private peer chat messages gated on accepted parent exchange request."
+    },
+    "/exchangeRequests/{requestId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/SharedNote" },
+      "description": "Collaborative study notes gated on accepted parent exchange request."
+    },
+    "/learningSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/LearningSession" },
+      "description": "Scheduled 1-on-1 peer learning sessions."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/StudentNotification" },
+      "description": "Real-time notifications per student."
+    },
+    "/catalogSkills/{skillId}": {
+      "schema": { "$ref": "#/entities/CatalogSkill" },
+      "description": "Admin-managed skill catalog."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Admin announcements."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Peer session feedback reviews."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator registry documents."
+    }
+  }
+}

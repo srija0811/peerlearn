@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   LayoutDashboard,
   Sparkles,
@@ -7,36 +7,39 @@ import {
   Grid,
   ArrowRightLeft,
   MessageSquare,
+  CalendarDays,
 } from 'lucide-react';
-import { ExchangeRequest, Student } from '../types';
-import { storage } from '../services/storage';
+import { ExchangeRequest, MutualSkillMatch, Student } from '../types';
+import { cloudService } from '../services/cloudService';
 
 interface SidebarProps {
   currentTab: string;
   onNavigate: (tab: string) => void;
   currentStudent: Student | null;
-  isAdmin: boolean;
-  requests?: ExchangeRequest[];
-  onStudentUpdated: () => void;
+  requests: ExchangeRequest[];
+  matches: MutualSkillMatch[];
+  upcomingSessionsCount: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   currentTab,
   onNavigate,
   currentStudent,
-  isAdmin,
   requests,
-  onStudentUpdated,
+  matches,
+  upcomingSessionsCount,
 }) => {
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
   const pendingCount = currentStudent
-    ? (requests
-        ? requests.filter(request => request.receiverId === currentStudent.id && request.status === 'PENDING').length
-        : storage.getRequestsForStudent(currentStudent.id).incoming.length)
+    ? requests.filter((request) => request.receiverId === currentStudent.id && request.status === 'PENDING').length
     : 0;
 
-  const mutualMatches = currentStudent
-    ? storage.getMatchesForStudent(currentStudent.id).filter(m => m.matchType === 'MUTUAL').length
+  const acceptedCount = currentStudent
+    ? requests.filter((request) => request.status === 'ACCEPTED').length
     : 0;
+
+  const mutualMatchesCount = matches.filter((m) => m.matchType === 'MUTUAL').length;
 
   const navItems = [
     {
@@ -49,7 +52,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'matches',
       label: 'Smart Matching',
       icon: Sparkles,
-      badge: mutualMatches > 0 ? `${mutualMatches} Mutual` : null,
+      badge: mutualMatchesCount > 0 ? `${mutualMatchesCount} Mutual` : null,
       badgeBg: 'bg-[#E9DDFC] text-[#5425A8]',
     },
     {
@@ -79,35 +82,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badgeBg: 'bg-[#7546D8] text-white',
     },
     {
+      id: 'sessions',
+      label: 'Learning Sessions',
+      icon: CalendarDays,
+      badge: upcomingSessionsCount > 0 ? `${upcomingSessionsCount}` : null,
+      badgeBg: 'bg-amber-100 text-amber-800',
+    },
+    {
       id: 'peer-chat',
       label: 'Peer Chat',
       icon: MessageSquare,
-      badge: null,
+      badge: acceptedCount > 0 ? `${acceptedCount}` : null,
+      badgeBg: 'bg-emerald-100 text-emerald-700',
     },
   ];
 
-  const handleToggleAvailability = () => {
-    if (!currentStudent) return;
+  const handleToggleAvailability = async () => {
+    if (!currentStudent || isUpdatingStatus) return;
     const nextStatus = currentStudent.availability === 'Available' ? 'Busy' : 'Available';
-    storage.updateStudent(currentStudent.id, { availability: nextStatus });
-    onStudentUpdated();
+    try {
+      setIsUpdatingStatus(true);
+      await cloudService.updateStudentProfile(currentStudent.id, { availability: nextStatus });
+    } catch (err) {
+      console.error('Could not update availability:', err);
+    } finally {
+      setIsUpdatingStatus(false);
+    }
   };
 
   return (
-    <aside className="w-64 bg-white border-r border-gray-100 flex flex-col shrink-0 min-h-[calc(100vh-4rem)]">
+    <aside className="w-64 bg-white border-r border-gray-100 hidden md:flex flex-col shrink-0 min-h-[calc(100vh-4rem)]">
       {/* Navigation Links */}
       <div className="p-4 flex-1 space-y-1.5 overflow-y-auto">
         <div className="px-3 py-1.5 text-[10px] font-bold tracking-wider text-[#77758A] uppercase">
           Student Portal
         </div>
 
-        {navItems.map(item => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentTab === item.id;
 
           return (
             <button
               key={item.id}
+              type="button"
               onClick={() => onNavigate(item.id)}
               className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 isActive
@@ -140,8 +158,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold text-[#202033]">Status</span>
               <button
-                onClick={handleToggleAvailability}
-                className="flex items-center gap-1.5 text-[11px] font-semibold text-[#7546D8] hover:underline cursor-pointer"
+                type="button"
+                disabled={isUpdatingStatus}
+                onClick={() => void handleToggleAvailability()}
+                className="flex items-center gap-1.5 text-[11px] font-semibold text-[#7546D8] hover:underline cursor-pointer disabled:opacity-50"
               >
                 {currentStudent.availability === 'Available' ? (
                   <>
@@ -151,7 +171,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 ) : (
                   <>
                     <span className="w-2 h-2 rounded-full bg-[#F5A623]" />
-                    <span>Busy</span>
+                    <span>{currentStudent.availability}</span>
                   </>
                 )}
               </button>

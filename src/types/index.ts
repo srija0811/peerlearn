@@ -28,18 +28,18 @@ export interface StudentSkill {
 
 export interface Student {
   id: string;
+  uid?: string;
   name: string;
-  email: string;
-  password?: string;
+  email?: string;
   collegeName: string;
   branch: string;
-  academicYear: string; // e.g. "1st Year", "2nd Year", "3rd Year", "4th Year"
+  academicYear: '1st Year' | '2nd Year' | '3rd Year' | '4th Year' | string;
   avatarUrl?: string;
   avatarBg?: string;
   avatarColor?: string;
   bio?: string;
   availability: 'Available' | 'Busy' | 'Weekends Only';
-  rating: number; // e.g. 4.9
+  rating: number;
   reviewCount: number;
   xpPoints: number;
   completedSessionsCount: number;
@@ -69,12 +69,14 @@ export interface ExchangeRequest {
   receiverName: string;
   receiverCollege: string;
   receiverAvatarBg?: string;
-  teachingSkill: string; // Skill sender offers to teach
-  learningSkill: string; // Skill sender wants to learn from receiver
+  participants: string[];
+  teachingSkill: string;
+  learningSkill: string;
   message: string;
   preferredMode: 'Online' | 'Offline' | 'Either';
   status: RequestStatus;
   createdAt: string;
+  createdAtMs?: number;
   updatedAt?: string;
 }
 
@@ -85,8 +87,10 @@ export interface ChatMessage {
   senderName: string;
   text: string;
   timestamp: string;
+  createdAtMs?: number;
   attachmentName?: string;
   attachmentSize?: number;
+  attachmentDataUrl?: string;
 }
 
 export interface SharedNote {
@@ -101,30 +105,36 @@ export interface SharedNote {
   type: 'NOTE' | 'CODE' | 'RESOURCE_LINK';
   url?: string;
   createdAt: string;
+  createdAtMs?: number;
 }
 
 export interface StudentNotification {
   id: string;
+  recipientId?: string;
+  senderId?: string;
   title: string;
   message: string;
-  type: string;
+  type: 'REQUEST_RECEIVED' | 'REQUEST_ACCEPTED' | 'REQUEST_REJECTED' | 'SESSION_SCHEDULED' | 'NEW_MESSAGE' | string;
   relatedRequestId?: string;
   read: boolean;
   createdAt: string;
+  createdAtMs?: number;
 }
 
 export type SessionStatus = 'UPCOMING' | 'COMPLETED' | 'CANCELLED';
 
 export interface LearningSession {
   id: string;
-  requestId?: string;
+  requestId: string;
   mentorId: string;
   mentorName: string;
   learnerId: string;
   learnerName: string;
+  participants: string[];
+  createdBy: string;
   skillName: string;
-  date: string; // YYYY-MM-DD
-  time: string; // HH:mm
+  date: string;
+  time: string;
   durationMinutes: number;
   mode: 'Online' | 'Offline';
   meetingLinkOrVenue: string;
@@ -132,19 +142,10 @@ export interface LearningSession {
   status: SessionStatus;
   notes?: string;
   createdAt: string;
+  createdAtMs?: number;
   completedAt?: string;
   mentorRating?: number;
   learnerRating?: number;
-}
-
-export interface ActivityLog {
-  id: string;
-  type: 'MATCH' | 'REQUEST' | 'ACCEPT' | 'SESSION_SCHEDULED' | 'SESSION_COMPLETED' | 'SKILL_ADDED';
-  title: string;
-  description: string;
-  studentId: string;
-  studentName: string;
-  timestamp: string;
 }
 
 export interface Announcement {
@@ -154,11 +155,14 @@ export interface Announcement {
   priority: 'NORMAL' | 'HIGH' | 'URGENT';
   author: string;
   createdAt: string;
+  createdAtMs?: number;
 }
 
 export interface ReviewItem {
   id: string;
+  fromStudentId?: string;
   fromStudentName: string;
+  toStudentId?: string;
   toStudentName: string;
   rating: number;
   comment: string;

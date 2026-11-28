@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ShieldAlert,
   Users,
@@ -6,25 +6,30 @@ import {
   Sparkles,
   ArrowRightLeft,
   Calendar,
-  CheckCircle2,
-  XCircle,
   BarChart3,
   Megaphone,
   Trash2,
   Plus,
   Search,
-  Filter,
   LogOut,
-  Settings,
   AlertTriangle,
-  RotateCcw
+  AlertCircle,
 } from 'lucide-react';
-import { storage } from '../services/storage';
-import { Student, SkillCategoryName, SkillItem } from '../types';
+import { cloudService, computeMatchesForStudent } from '../services/cloudService';
+import {
+  Announcement,
+  ExchangeRequest,
+  LearningSession,
+  ReviewItem,
+  SkillCategoryName,
+  SkillItem,
+  Student,
+} from '../types';
+import { INITIAL_SKILLS } from '../data/initialData';
 
 interface AdminDashboardProps {
   onBackToStudentPortal: () => void;
-  onAdminLogout: () => void;
+  onAdminLogout: () => void | Promise<void>;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -32,51 +37,107 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onAdminLogout,
 }) => {
   const [activeModule, setActiveModule] = useState<
-    'OVERVIEW' | 'STUDENTS' | 'SKILLS' | 'REQUESTS' | 'SESSIONS' | 'ANALYTICS' | 'ANNOUNCEMENTS' | 'REVIEWS' | 'SETTINGS'
+    'OVERVIEW' | 'STUDENTS' | 'SKILLS' | 'REQUESTS' | 'SESSIONS' | 'ANALYTICS' | 'ANNOUNCEMENTS' | 'REVIEWS'
   >('OVERVIEW');
 
-  // Student search & filter
+  const [students, setStudents] = useState<Student[]>([]);
+  const [allSkills, setAllSkills] = useState<SkillItem[]>(INITIAL_SKILLS);
+  const [allRequests, setAllRequests] = useState<ExchangeRequest[]>([]);
+  const [allSessions, setAllSessions] = useState<LearningSession[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [reviews, setReviews] = useState<ReviewItem[]>([]);
+
   const [studentSearch, setStudentSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('ALL');
+  const [confirmDeleteStudentId, setConfirmDeleteStudentId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  // Add Skill Form
   const [newSkillName, setNewSkillName] = useState('');
   const [newSkillCategory, setNewSkillCategory] = useState<SkillCategoryName>('Programming');
   const [skillError, setSkillError] = useState<string | null>(null);
 
-  // Announcement Form
   const [annTitle, setAnnTitle] = useState('');
   const [annContent, setAnnContent] = useState('');
   const [annPriority, setAnnPriority] = useState<'NORMAL' | 'HIGH' | 'URGENT'>('NORMAL');
 
-  // Force re-render helper
-  const [, setTick] = useState(0);
-  const refresh = () => setTick(t => t + 1);
+  useEffect(() => {
+    const unsubs = [
+      cloudService.subscribeToAllStudentsAdmin(setStudents),
+      cloudService.subscribeToAllRequestsAdmin(setAllRequests),
+      cloudService.subscribeToAllSessionsAdmin(setAllSessions),
+      cloudService.subscribeToCatalogSkills(setAllSkills),
+      cloudService.subscribeToAnnouncements(setAnnouncements),
+      cloudService.subscribeToReviews(setReviews),
+    ];
+    return () => unsubs.forEach((u) => u());
+  }, []);
 
-  const stats = storage.getAdminStats();
-  const students = storage.getStudents(true);
-  const allSkills = storage.getAllSkills();
-  const allRequests = storage.getRequests();
-  const allSessions = storage.getSessions();
-  const announcements = storage.getAnnouncements();
-  const reviews = storage.getReviews();
+  const stats = useMemo(() => {
+    const activeStudents = students.filter((s) => s.status === 'ACTIVE');
+    let mutualPairs = 0;
+    activeStudents.forEach((st) => {
+      mutualPairs += computeMatchesForStudent(st, activeStudents).filter((m) => m.matchType === 'MUTUAL').length;
+    });
 
-  // Handle student status toggle
-  const handleToggleStatus = (id: string) => {
-    storage.toggleStudentStatus(id);
-    refresh();
-  };
+    return {
+      totalStudents: students.length,
+      activeStudents: activeStudents.length,
+      totalMutualMatches: Math.floor(mutualPairs / 2),
+      totalSkills: allSkills.length,
+      totalRequests: allRequests.length,
+      completedSessions: allSessions.filter((s) => s.status === 'COMPLETED').length,
+      upcomingSessions: allSessions.filter((s) => s.status === 'UPCOMING').length,
+    };
+  }, [students, allSkills, allRequests, allSessions]);
 
-  // Handle student deletion
-  const handleDeleteStudent = (id: string) => {
-    if (confirm('Are you sure you want to delete this student account? This cannot be undone.')) {
-      storage.deleteStudent(id);
-      refresh();
+  const skillAnalytics = useMemo(() => {
+    const teachCounts: Record<string, number> = {};
+    const learnCounts: Record<string, number> = {};
+
+    students.forEach((st) => {
+      st.skills.forEach((sk) => {
+        if (sk.type === 'TEACH') {
+          teachCounts[sk.skillName] = (teachCounts[sk.skillName] || 0) + 1;
+        } else {
+          learnCounts[sk.skillName] = (learnCounts[sk.skillName] || 0) + 1;
+        }
+      });
+    });
+
+    const total = Math.max(1, students.length);
+    const topTeach = Object.entries(teachCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([skill, count]) => ({ skill, count, pct: Math.min(100, Math.round((count / total) * 100)) }));
+
+    const topLearn = Object.entries(learnCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([skill, count]) => ({ skill, count, pct: Math.min(100, Math.round((count / total) * 100)) }));
+
+    return { topTeach, topLearn };
+  }, [students]);
+
+  const handleToggleStatus = async (student: Student) => {
+    try {
+      setActionError(null);
+      await cloudService.adminToggleStudentStatus(student);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not update student status.');
     }
   };
 
-  // Handle Add Catalog Skill
-  const handleAddSkill = (e: React.FormEvent) => {
+  const handleDeleteStudent = async (id: string) => {
+    try {
+      setActionError(null);
+      await cloudService.adminDeleteStudent(id);
+      setConfirmDeleteStudentId(null);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not delete student.');
+    }
+  };
+
+  const handleAddSkill = async (e: React.FormEvent) => {
     e.preventDefault();
     setSkillError(null);
     if (!newSkillName.trim()) {
@@ -84,49 +145,61 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
     try {
-      storage.addCatalogSkill(newSkillName.trim(), newSkillCategory);
+      await cloudService.adminAddCatalogSkill(newSkillName.trim(), newSkillCategory);
       setNewSkillName('');
-      refresh();
-    } catch (err: any) {
-      setSkillError(err.message || 'Error adding skill.');
+    } catch (err) {
+      setSkillError(err instanceof Error ? err.message : 'Error adding skill.');
     }
   };
 
-  const handleDeleteCatalogSkill = (id: string) => {
-    storage.deleteCatalogSkill(id);
-    refresh();
+  const handleDeleteCatalogSkill = async (id: string) => {
+    try {
+      setActionError(null);
+      await cloudService.adminDeleteCatalogSkill(id);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not remove catalog skill.');
+    }
   };
 
-  // Handle Add Announcement
-  const handleAddAnnouncement = (e: React.FormEvent) => {
+  const handleAddAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!annTitle.trim() || !annContent.trim()) return;
-    storage.addAnnouncement(annTitle.trim(), annContent.trim(), annPriority);
-    setAnnTitle('');
-    setAnnContent('');
-    refresh();
-  };
-
-  const handleDeleteAnnouncement = (id: string) => {
-    storage.deleteAnnouncement(id);
-    refresh();
-  };
-
-  const handleResetData = () => {
-    if (confirm('Reset entire platform database to initial state? (Cleans demo state for testing)')) {
-      storage.resetToDefaults();
-      refresh();
+    try {
+      setActionError(null);
+      await cloudService.adminAddAnnouncement(annTitle.trim(), annContent.trim(), annPriority);
+      setAnnTitle('');
+      setAnnContent('');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not publish announcement.');
     }
   };
 
-  const filteredStudents = students.filter(s => {
+  const handleDeleteAnnouncement = async (id: string) => {
+    try {
+      setActionError(null);
+      await cloudService.adminDeleteAnnouncement(id);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not delete announcement.');
+    }
+  };
+
+  const handleDeleteReview = async (id: string) => {
+    try {
+      setActionError(null);
+      await cloudService.adminDeleteReview(id);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not delete review.');
+    }
+  };
+
+  const filteredStudents = students.filter((s) => {
     if (branchFilter !== 'ALL' && !s.branch.toLowerCase().includes(branchFilter.toLowerCase())) return false;
     if (studentSearch.trim()) {
       const q = studentSearch.toLowerCase();
       return (
         s.name.toLowerCase().includes(q) ||
-        s.email.toLowerCase().includes(q) ||
-        s.collegeName.toLowerCase().includes(q)
+        s.collegeName.toLowerCase().includes(q) ||
+        s.branch.toLowerCase().includes(q)
       );
     }
     return true;
@@ -147,32 +220,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   PeerLearn Admin Console
                 </span>
                 <span className="text-[10px] bg-red-600 font-bold px-2 py-0.5 rounded uppercase">
-                  Protected
+                  Cloud Protected
                 </span>
               </div>
-              <p className="text-[10px] text-gray-400">Institutional Governance &amp; DevOps System</p>
+              <p className="text-[10px] text-gray-400">Live Institutional Governance &amp; Moderation</p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
             <button
-              onClick={handleResetData}
-              className="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              title="Reset initial seed data"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Reset Test Data</span>
-            </button>
-            <button
+              type="button"
               onClick={onBackToStudentPortal}
               className="px-3 py-1.5 bg-[#5425A8] hover:bg-[#7546D8] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               Back to Student Portal
             </button>
             <button
-              onClick={onAdminLogout}
+              type="button"
+              onClick={() => void onAdminLogout()}
               className="p-2 text-gray-400 hover:text-white rounded-lg transition-colors cursor-pointer"
-              title="Logout"
+              title="Sign Out"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -182,6 +249,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Main Admin Container */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-6">
+        {actionError && (
+          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{actionError}</span>
+          </div>
+        )}
+
         {/* Module Switcher Tabs */}
         <div className="flex flex-wrap items-center gap-1.5 bg-white p-2 rounded-2xl border border-gray-100 shadow-xs">
           {[
@@ -192,14 +266,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             { id: 'SESSIONS', label: `Sessions (${allSessions.length})`, icon: Calendar },
             { id: 'ANALYTICS', label: 'Analytics & Trends', icon: Sparkles },
             { id: 'ANNOUNCEMENTS', label: `Announcements (${announcements.length})`, icon: Megaphone },
-            { id: 'REVIEWS', label: `Feedback & Moderation`, icon: AlertTriangle },
-          ].map(mod => {
+            { id: 'REVIEWS', label: `Reviews (${reviews.length})`, icon: AlertTriangle },
+          ].map((mod) => {
             const Icon = mod.icon;
             const isActive = activeModule === mod.id;
             return (
               <button
+                type="button"
                 key={mod.id}
-                onClick={() => setActiveModule(mod.id as any)}
+                onClick={() => setActiveModule(mod.id as typeof activeModule)}
                 className={`px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
                   isActive
                     ? 'bg-[#5425A8] text-white shadow-sm'
@@ -216,7 +291,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* OVERVIEW MODULE */}
         {activeModule === 'OVERVIEW' && (
           <div className="space-y-6">
-            {/* 6 Key Overview Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-xs">
                 <span className="text-xs font-bold text-[#77758A] uppercase tracking-wider block mb-1">
@@ -257,12 +331,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <p className="text-3xl font-extrabold text-[#202033] font-mono tabular-nums">
                   {stats.totalRequests}
                 </p>
-                <p className="text-xs text-[#77758A] mt-1">Peer exchange inquiries sent</p>
+                <p className="text-xs text-[#77758A] mt-1">Cloud peer exchange requests</p>
               </div>
 
               <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-xs">
                 <span className="text-xs font-bold text-[#77758A] uppercase tracking-wider block mb-1">
-                  Completed Learning Sessions
+                  Completed Sessions
                 </span>
                 <p className="text-3xl font-extrabold text-[#16A36A] font-mono tabular-nums">
                   {stats.completedSessions}
@@ -272,39 +346,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-xs">
                 <span className="text-xs font-bold text-[#77758A] uppercase tracking-wider block mb-1">
-                  Scheduled Upcoming Sessions
+                  Upcoming Sessions
                 </span>
                 <p className="text-3xl font-extrabold text-[#F5A623] font-mono tabular-nums">
                   {stats.upcomingSessions}
                 </p>
-                <p className="text-xs text-[#77758A] mt-1">Active on campus calendar</p>
+                <p className="text-xs text-[#77758A] mt-1">Scheduled in cloud</p>
               </div>
             </div>
 
-            {/* Recent Exchange Velocity */}
             <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-xs">
-              <h3 className="text-sm font-bold text-[#202033] mb-4">Latest Exchange Requests Across Campuses</h3>
-              <div className="space-y-3">
-                {allRequests.slice(0, 5).map(req => (
-                  <div key={req.id} className="p-3 bg-[#F8F7FC] rounded-2xl flex items-center justify-between text-xs">
-                    <div>
-                      <span className="font-bold text-[#202033]">{req.senderName}</span> ({req.senderCollege})
-                      <span className="text-gray-400 mx-2">→</span>
-                      <span className="font-bold text-[#202033]">{req.receiverName}</span> ({req.receiverCollege})
-                      <div className="text-[11px] text-[#77758A] mt-0.5">
-                        Exchange: <span className="text-[#16A36A] font-semibold">{req.teachingSkill}</span> ⇄ <span className="text-[#7546D8] font-semibold">{req.learningSkill}</span>
+              <h3 className="text-sm font-bold text-[#202033] mb-4">Latest Exchange Requests</h3>
+              {allRequests.length === 0 ? (
+                <p className="text-xs text-[#77758A]">No exchange requests recorded yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {allRequests.slice(0, 5).map((req) => (
+                    <div key={req.id} className="p-3 bg-[#F8F7FC] rounded-2xl flex items-center justify-between text-xs">
+                      <div>
+                        <span className="font-bold text-[#202033]">{req.senderName}</span> ({req.senderCollege})
+                        <span className="text-gray-400 mx-2">→</span>
+                        <span className="font-bold text-[#202033]">{req.receiverName}</span> ({req.receiverCollege})
+                        <div className="text-[11px] text-[#77758A] mt-0.5">
+                          Exchange: <span className="text-[#16A36A] font-semibold">{req.teachingSkill}</span> ⇄{' '}
+                          <span className="text-[#7546D8] font-semibold">{req.learningSkill}</span>
+                        </div>
                       </div>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                          req.status === 'ACCEPTED'
+                            ? 'bg-green-100 text-[#16A36A]'
+                            : req.status === 'PENDING'
+                            ? 'bg-amber-100 text-[#F5A623]'
+                            : 'bg-gray-100 text-gray-600'
+                        }`}
+                      >
+                        {req.status}
+                      </span>
                     </div>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
-                        req.status === 'ACCEPTED' ? 'bg-green-100 text-[#16A36A]' : req.status === 'PENDING' ? 'bg-amber-100 text-[#F5A623]' : 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {req.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -313,28 +395,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {activeModule === 'STUDENTS' && (
           <div className="bg-white rounded-3xl border border-gray-100 shadow-xs overflow-hidden">
             <div className="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3 flex-1 max-w-md">
-                <div className="relative w-full">
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-                  <input
-                    type="text"
-                    placeholder="Search by student name, email, or college..."
-                    value={studentSearch}
-                    onChange={e => setStudentSearch(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#5425A8]"
-                  />
-                </div>
+              <div className="relative w-full max-w-md">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+                <input
+                  type="text"
+                  placeholder="Search by student name, college, or branch..."
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#5425A8]"
+                />
               </div>
 
               <select
                 value={branchFilter}
-                onChange={e => setBranchFilter(e.target.value)}
+                onChange={(e) => setBranchFilter(e.target.value)}
                 className="px-3 py-2 text-xs border border-gray-200 rounded-xl bg-white text-[#202033]"
               >
                 <option value="ALL">All Branches</option>
                 <option value="Computer">Computer Science</option>
                 <option value="Information">Information Technology</option>
-                <option value="Artificial">AI &amp; Data Science</option>
+                <option value="AI">AI &amp; Data Science</option>
                 <option value="Electronics">ECE</option>
                 <option value="Mechanical">Mechanical</option>
               </select>
@@ -349,11 +429,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <th className="px-6 py-3.5">Year</th>
                     <th className="px-6 py-3.5">Rating &amp; XP</th>
                     <th className="px-6 py-3.5">Status</th>
-                    <th className="px-6 py-3.5 text-right">Administrative Actions</th>
+                    <th className="px-6 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {filteredStudents.map(student => (
+                  {filteredStudents.map((student) => (
                     <tr key={student.id} className="hover:bg-[#FAF9FD] transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
@@ -365,7 +445,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </div>
                           <div>
                             <p className="font-bold text-[#202033]">{student.name}</p>
-                            <p className="text-[10px] text-[#77758A]">{student.email}</p>
+                            <p className="text-[10px] text-[#77758A]">{student.skills.length} skills listed</p>
                           </div>
                         </div>
                       </td>
@@ -392,7 +472,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <button
-                            onClick={() => handleToggleStatus(student.id)}
+                            type="button"
+                            onClick={() => void handleToggleStatus(student)}
                             className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                               student.status === 'ACTIVE'
                                 ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
@@ -401,13 +482,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           >
                             {student.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
                           </button>
-                          <button
-                            onClick={() => handleDeleteStudent(student.id)}
-                            className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                            title="Delete Account"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {confirmDeleteStudentId === student.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteStudent(student.id)}
+                                className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteStudentId(null)}
+                                className="px-2 py-1 text-gray-500 hover:bg-gray-100 rounded-lg text-[11px] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteStudentId(student.id)}
+                              className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                              title="Delete Account"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -421,7 +522,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* SKILLS MANAGEMENT MODULE */}
         {activeModule === 'SKILLS' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Add Skill to Catalog Form */}
             <div className="lg:col-span-4 bg-white p-6 rounded-3xl border border-gray-100 shadow-xs h-fit space-y-4">
               <h3 className="text-sm font-bold text-[#202033] flex items-center gap-2">
                 <Plus className="w-4 h-4 text-[#5425A8]" />
@@ -439,7 +539,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <label className="block text-xs font-semibold text-[#202033] mb-1">Category</label>
                   <select
                     value={newSkillCategory}
-                    onChange={e => setNewSkillCategory(e.target.value as SkillCategoryName)}
+                    onChange={(e) => setNewSkillCategory(e.target.value as SkillCategoryName)}
                     className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#5425A8] bg-white"
                   >
                     <option value="Programming">Programming</option>
@@ -459,7 +559,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     required
                     placeholder="e.g. Next.js, Rust, Snowflake, Terraform"
                     value={newSkillName}
-                    onChange={e => setNewSkillName(e.target.value)}
+                    onChange={(e) => setNewSkillName(e.target.value)}
                     className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#5425A8]"
                   />
                 </div>
@@ -473,30 +573,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </form>
             </div>
 
-            {/* Current Catalog Grid */}
             <div className="lg:col-span-8 bg-white p-6 rounded-3xl border border-gray-100 shadow-xs">
               <h3 className="text-sm font-bold text-[#202033] mb-4">
                 Active Catalog Skills ({allSkills.length})
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {allSkills.map(sk => (
-                  <div
-                    key={sk.id}
-                    className="p-3 bg-[#F8F7FC] rounded-2xl border border-gray-100 flex items-center justify-between text-xs"
-                  >
-                    <div>
-                      <p className="font-bold text-[#202033]">{sk.name}</p>
-                      <p className="text-[10px] text-[#77758A]">{sk.category}</p>
-                    </div>
-                    <button
-                      onClick={() => handleDeleteCatalogSkill(sk.id)}
-                      className="text-gray-400 hover:text-red-600 p-1 cursor-pointer"
-                      title="Remove from catalog"
+                {allSkills.map((sk) => {
+                  const isCustomCloudSkill = sk.id.startsWith('cat_');
+                  return (
+                    <div
+                      key={sk.id}
+                      className="p-3 bg-[#F8F7FC] rounded-2xl border border-gray-100 flex items-center justify-between text-xs"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
+                      <div>
+                        <p className="font-bold text-[#202033]">{sk.name}</p>
+                        <p className="text-[10px] text-[#77758A]">{sk.category}</p>
+                      </div>
+                      {isCustomCloudSkill && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteCatalogSkill(sk.id)}
+                          className="text-gray-400 hover:text-red-600 p-1 cursor-pointer"
+                          title="Remove from catalog"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -516,13 +621,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <th className="px-6 py-3.5">Receiver</th>
                     <th className="px-6 py-3.5">Offered Skill</th>
                     <th className="px-6 py-3.5">Requested Skill</th>
-                    <th className="px-6 py-3.5">Preferred Mode</th>
+                    <th className="px-6 py-3.5">Mode</th>
                     <th className="px-6 py-3.5">Status</th>
                     <th className="px-6 py-3.5">Date</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {allRequests.map(r => (
+                  {allRequests.map((r) => (
                     <tr key={r.id} className="hover:bg-[#FAF9FD]">
                       <td className="px-6 py-3.5 font-bold text-[#202033]">{r.senderName}</td>
                       <td className="px-6 py-3.5 font-bold text-[#202033]">{r.receiverName}</td>
@@ -573,12 +678,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {allSessions.map(s => (
+                  {allSessions.map((s) => (
                     <tr key={s.id} className="hover:bg-[#FAF9FD]">
                       <td className="px-6 py-3.5 font-bold text-[#202033]">{s.mentorName}</td>
                       <td className="px-6 py-3.5 font-bold text-[#202033]">{s.learnerName}</td>
                       <td className="px-6 py-3.5 font-semibold text-[#5425A8]">{s.skillName}</td>
-                      <td className="px-6 py-3.5 font-mono text-[11px] text-[#77758A]">{s.date} {s.time}</td>
+                      <td className="px-6 py-3.5 font-mono text-[11px] text-[#77758A]">
+                        {s.date} {s.time}
+                      </td>
                       <td className="px-6 py-3.5">{s.mode}</td>
                       <td className="px-6 py-3.5">
                         <span
@@ -604,64 +711,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* ANALYTICS & REPORTS MODULE */}
+        {/* ANALYTICS MODULE */}
         {activeModule === 'ANALYTICS' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-xs">
-              <h3 className="text-sm font-bold text-[#202033] mb-2">Most Offered Skills (Student Teachers)</h3>
-              <p className="text-xs text-[#77758A] mb-4">Frequency of skills listed as TEACH across all students</p>
+              <h3 className="text-sm font-bold text-[#202033] mb-2">Most Offered Skills (Mentors)</h3>
+              <p className="text-xs text-[#77758A] mb-4">Live count of skills listed as TEACH across registered students</p>
 
-              <div className="space-y-3">
-                {[
-                  { skill: 'Python', count: 4, pct: 80 },
-                  { skill: 'Java', count: 3, pct: 60 },
-                  { skill: 'Machine Learning', count: 3, pct: 60 },
-                  { skill: 'AWS & Cloud', count: 2, pct: 40 },
-                  { skill: 'UI/UX Design', count: 2, pct: 40 },
-                  { skill: 'Resume Building & Interview', count: 2, pct: 40 },
-                ].map(item => (
-                  <div key={item.skill} className="space-y-1 text-xs">
-                    <div className="flex justify-between">
-                      <span className="font-semibold text-[#202033]">{item.skill}</span>
-                      <span className="font-mono text-[#77758A]">{item.count} mentors ({item.pct}%)</span>
+              {skillAnalytics.topTeach.length === 0 ? (
+                <p className="text-xs text-[#77758A]">No teaching skills recorded yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {skillAnalytics.topTeach.map((item) => (
+                    <div key={item.skill} className="space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="font-semibold text-[#202033]">{item.skill}</span>
+                        <span className="font-mono text-[#77758A]">
+                          {item.count} mentors ({item.pct}%)
+                        </span>
+                      </div>
+                      <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
+                        <div className="bg-[#7546D8] h-full rounded-full" style={{ width: `${item.pct}%` }} />
+                      </div>
                     </div>
-                    <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                      <div className="bg-[#7546D8] h-full rounded-full" style={{ width: `${item.pct}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-xs">
               <h3 className="text-sm font-bold text-[#202033] mb-2">Most Demanded Skills (Learners)</h3>
-              <p className="text-xs text-[#77758A] mb-4">Frequency of skills listed as LEARN by students</p>
+              <p className="text-xs text-[#77758A] mb-4">Live count of skills listed as LEARN across registered students</p>
 
-              <div className="space-y-3">
-                {[
-                  { skill: 'Java & Spring Boot', count: 4, pct: 80 },
-                  { skill: 'Docker & DevOps', count: 3, pct: 60 },
-                  { skill: 'Machine Learning & AI', count: 3, pct: 60 },
-                  { skill: 'Python for Scripting', count: 2, pct: 40 },
-                  { skill: 'Public Speaking', count: 2, pct: 40 },
-                  { skill: 'UI/UX Wireframing', count: 2, pct: 40 },
-                ].map(item => (
-                  <div key={item.skill} className="space-y-1 text-xs">
-                    <div className="flex justify-between">
-                      <span className="font-semibold text-[#202033]">{item.skill}</span>
-                      <span className="font-mono text-[#77758A]">{item.count} seekers ({item.pct}%)</span>
+              {skillAnalytics.topLearn.length === 0 ? (
+                <p className="text-xs text-[#77758A]">No learning goals recorded yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {skillAnalytics.topLearn.map((item) => (
+                    <div key={item.skill} className="space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="font-semibold text-[#202033]">{item.skill}</span>
+                        <span className="font-mono text-[#77758A]">
+                          {item.count} seekers ({item.pct}%)
+                        </span>
+                      </div>
+                      <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
+                        <div className="bg-[#16A36A] h-full rounded-full" style={{ width: `${item.pct}%` }} />
+                      </div>
                     </div>
-                    <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                      <div className="bg-[#16A36A] h-full rounded-full" style={{ width: `${item.pct}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {/* CAMPUS ANNOUNCEMENTS MODULE */}
+        {/* ANNOUNCEMENTS MODULE */}
         {activeModule === 'ANNOUNCEMENTS' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5 bg-white p-6 rounded-3xl border border-gray-100 shadow-xs space-y-4">
@@ -677,7 +782,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     required
                     placeholder="e.g. End-Semester Peer Mentorship Hackathon"
                     value={annTitle}
-                    onChange={e => setAnnTitle(e.target.value)}
+                    onChange={(e) => setAnnTitle(e.target.value)}
                     className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#5425A8]"
                   />
                 </div>
@@ -689,7 +794,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     required
                     placeholder="Provide details about dates, bonus XP, or campus guidelines..."
                     value={annContent}
-                    onChange={e => setAnnContent(e.target.value)}
+                    onChange={(e) => setAnnContent(e.target.value)}
                     className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#5425A8]"
                   />
                 </div>
@@ -698,7 +803,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <label className="block text-xs font-semibold text-[#202033] mb-1">Priority</label>
                   <select
                     value={annPriority}
-                    onChange={e => setAnnPriority(e.target.value as any)}
+                    onChange={(e) => setAnnPriority(e.target.value as 'NORMAL' | 'HIGH' | 'URGENT')}
                     className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-white text-[#202033]"
                   >
                     <option value="NORMAL">Normal Priority</option>
@@ -717,60 +822,77 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="lg:col-span-7 space-y-4">
-              {announcements.map(ann => (
-                <div key={ann.id} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs flex items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-sm font-bold text-[#202033]">{ann.title}</h4>
-                      <span className="text-[10px] font-bold bg-[#E9DDFC] text-[#5425A8] px-2 py-0.5 rounded">
-                        {ann.priority}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#77758A] leading-relaxed">{ann.content}</p>
-                    <p className="text-[10px] text-gray-400 font-mono">Posted on {new Date(ann.createdAt).toLocaleDateString()}</p>
-                  </div>
-                  <button
-                    onClick={() => handleDeleteAnnouncement(ann.id)}
-                    className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg cursor-pointer"
-                    title="Delete Announcement"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+              {announcements.length === 0 ? (
+                <div className="bg-white p-8 rounded-2xl border border-gray-100 text-center text-xs text-[#77758A]">
+                  No active announcements yet. Publish one from the form to display on all student dashboards.
                 </div>
-              ))}
+              ) : (
+                announcements.map((ann) => (
+                  <div
+                    key={ann.id}
+                    className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs flex items-start justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-sm font-bold text-[#202033]">{ann.title}</h4>
+                        <span className="text-[10px] font-bold bg-[#E9DDFC] text-[#5425A8] px-2 py-0.5 rounded">
+                          {ann.priority}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#77758A] leading-relaxed">{ann.content}</p>
+                      <p className="text-[10px] text-gray-400 font-mono">
+                        Posted on {new Date(ann.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteAnnouncement(ann.id)}
+                      className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg cursor-pointer"
+                      title="Delete Announcement"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         )}
 
-        {/* REVIEWS & SAFETY MODULE */}
+        {/* REVIEWS MODULE */}
         {activeModule === 'REVIEWS' && (
           <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-xs space-y-4">
             <h3 className="text-sm font-bold text-[#202033]">Peer Reviews &amp; Moderation</h3>
-            <div className="space-y-3">
-              {reviews.map(rev => (
-                <div key={rev.id} className="p-4 bg-[#F8F7FC] rounded-2xl border border-gray-100 flex items-start justify-between gap-4 text-xs">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-bold text-[#202033]">{rev.fromStudentName}</span>
-                      <span className="text-gray-400">reviewed</span>
-                      <span className="font-bold text-[#5425A8]">{rev.toStudentName}</span>
-                      <span className="text-amber-500 font-bold ml-2">★ {rev.rating}/5</span>
-                    </div>
-                    <p className="text-[#77758A] italic">"{rev.comment}"</p>
-                    <span className="text-[10px] text-gray-400 font-mono">{rev.date}</span>
-                  </div>
-                  <button
-                    onClick={() => {
-                      storage.deleteReview(rev.id);
-                      refresh();
-                    }}
-                    className="text-red-500 hover:text-red-700 text-[11px] font-bold cursor-pointer"
+            {reviews.length === 0 ? (
+              <p className="text-xs text-[#77758A]">No peer reviews submitted yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {reviews.map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="p-4 bg-[#F8F7FC] rounded-2xl border border-gray-100 flex items-start justify-between gap-4 text-xs"
                   >
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
+                    <div>
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="font-bold text-[#202033]">{rev.fromStudentName}</span>
+                        <span className="text-gray-400">reviewed</span>
+                        <span className="font-bold text-[#5425A8]">{rev.toStudentName}</span>
+                        <span className="text-amber-500 font-bold ml-2">★ {rev.rating}/5</span>
+                      </div>
+                      <p className="text-[#77758A] italic">"{rev.comment}"</p>
+                      <span className="text-[10px] text-gray-400 font-mono">{rev.date}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteReview(rev.id)}
+                      className="text-red-500 hover:text-red-700 text-[11px] font-bold cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

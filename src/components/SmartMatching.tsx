@@ -1,23 +1,10 @@
 import React, { useState } from 'react';
-import {
-  Sparkles,
-  Repeat,
-  CheckCircle2,
-  ArrowRight,
-  Filter,
-  UserCheck,
-  Star,
-  BookOpen,
-  Calendar,
-  Search,
-  School
-} from 'lucide-react';
+import { Sparkles, Repeat, Star, Search, School } from 'lucide-react';
 import { Student, MutualSkillMatch } from '../types';
-import { storage } from '../services/storage';
 
 interface SmartMatchingProps {
   currentStudent: Student | null;
-  matches?: MutualSkillMatch[];
+  matches: MutualSkillMatch[];
   onConnect: (student: Student, defaultTeaching?: string, defaultLearning?: string) => void;
   onViewProfile: (student: Student) => void;
 }
@@ -34,28 +21,26 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
   if (!currentStudent) {
     return (
       <div className="p-8 text-center bg-white rounded-2xl border border-gray-100">
-        <p className="text-sm font-semibold text-[#202033]">Please log in as a student to see your skill matches.</p>
+        <p className="text-sm font-semibold text-[#202033]">Please sign in to see your skill matches.</p>
       </div>
     );
   }
 
-  const allMatches = matches || storage.getMatchesForStudent(currentStudent.id);
-
-  const filteredMatches = allMatches.filter(m => {
+  const filteredMatches = matches.filter((m) => {
     if (filterType === 'MUTUAL' && m.matchType !== 'MUTUAL') return false;
     if (filterType === 'ONE_WAY' && m.matchType === 'MUTUAL') return false;
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
       const matchName = m.student.name.toLowerCase().includes(q);
       const matchCollege = m.student.collegeName.toLowerCase().includes(q);
-      const matchTeach = m.whatYouTeachThem.some(s => s.toLowerCase().includes(q));
-      const matchLearn = m.whatTheyTeachYou.some(s => s.toLowerCase().includes(q));
+      const matchTeach = m.whatYouTeachThem.some((s) => s.toLowerCase().includes(q));
+      const matchLearn = m.whatTheyTeachYou.some((s) => s.toLowerCase().includes(q));
       return matchName || matchCollege || matchTeach || matchLearn;
     }
     return true;
   });
 
-  const mutualCount = allMatches.filter(m => m.matchType === 'MUTUAL').length;
+  const mutualCount = matches.filter((m) => m.matchType === 'MUTUAL').length;
 
   return (
     <div className="space-y-6">
@@ -71,22 +56,18 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight">Smart Skill Matching</h1>
             <p className="text-xs text-[#E9DDFC] mt-1 max-w-xl">
-              Calculates reciprocal overlap between what you can teach and what fellow students want to learn. No guesswork—pure mutual value!
+              Calculates reciprocal overlap between what you can teach and what fellow students want to learn across the cloud network.
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             <div className="bg-white/10 backdrop-blur-md px-4 py-3 rounded-xl border border-white/10 text-center">
               <p className="text-xl font-extrabold font-mono text-white">{mutualCount}</p>
-              <p className="text-[10px] text-[#E9DDFC] uppercase tracking-wider font-semibold">
-                Mutual Matches
-              </p>
+              <p className="text-[10px] text-[#E9DDFC] uppercase tracking-wider font-semibold">Mutual Matches</p>
             </div>
             <div className="bg-white/10 backdrop-blur-md px-4 py-3 rounded-xl border border-white/10 text-center">
-              <p className="text-xl font-extrabold font-mono text-white">{allMatches.length}</p>
-              <p className="text-[10px] text-[#E9DDFC] uppercase tracking-wider font-semibold">
-                Total Overlaps
-              </p>
+              <p className="text-xl font-extrabold font-mono text-white">{matches.length}</p>
+              <p className="text-[10px] text-[#E9DDFC] uppercase tracking-wider font-semibold">Total Overlaps</p>
             </div>
           </div>
         </div>
@@ -94,17 +75,18 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
 
       {/* Filter and Search Bar */}
       <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-        {/* Segmented Filter */}
         <div className="flex items-center gap-1 p-1 bg-[#F8F7FC] rounded-xl w-full sm:w-auto">
           <button
+            type="button"
             onClick={() => setFilterType('ALL')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
               filterType === 'ALL' ? 'bg-[#7546D8] text-white shadow-xs' : 'text-[#77758A] hover:text-[#202033]'
             }`}
           >
-            All Matches ({allMatches.length})
+            All Matches ({matches.length})
           </button>
           <button
+            type="button"
             onClick={() => setFilterType('MUTUAL')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
               filterType === 'MUTUAL' ? 'bg-[#7546D8] text-white shadow-xs' : 'text-[#77758A] hover:text-[#202033]'
@@ -114,6 +96,7 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
             <span>Mutual Only ({mutualCount})</span>
           </button>
           <button
+            type="button"
             onClick={() => setFilterType('ONE_WAY')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
               filterType === 'ONE_WAY' ? 'bg-[#7546D8] text-white shadow-xs' : 'text-[#77758A] hover:text-[#202033]'
@@ -123,14 +106,13 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
           </button>
         </div>
 
-        {/* Search */}
         <div className="relative w-full sm:w-64">
           <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
           <input
             type="text"
             placeholder="Filter by skill or student..."
             value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
+            onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-8 pr-3 py-1.5 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
           />
         </div>
@@ -144,23 +126,20 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
           </div>
           <h3 className="text-base font-bold text-[#202033]">No Matches Found</h3>
           <p className="text-xs text-[#77758A] max-w-md mx-auto">
-            Try adding more skills you can teach or skills you want to learn in your profile to expand your automatic peer pairing network.
+            Add more skills you can teach or want to learn in My Skills to expand your automatic peer pairing network.
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {filteredMatches.map(match => {
+          {filteredMatches.map((match) => {
             const isMutual = match.matchType === 'MUTUAL';
             return (
               <div
                 key={match.student.id}
                 className={`bg-white rounded-2xl p-5 border transition-all shadow-xs hover:shadow-md ${
-                  isMutual
-                    ? 'border-[#A78BFA] ring-2 ring-[#E9DDFC]/50'
-                    : 'border-gray-100 hover:border-gray-200'
+                  isMutual ? 'border-[#A78BFA] ring-2 ring-[#E9DDFC]/50' : 'border-gray-100 hover:border-gray-200'
                 }`}
               >
-                {/* Header: Student Profile + Match Badge */}
                 <div className="flex items-start justify-between gap-3 pb-3 border-b border-gray-100">
                   <div className="flex items-center gap-3">
                     <div
@@ -184,9 +163,7 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
                   <div className="text-right">
                     <div
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold ${
-                        isMutual
-                          ? 'bg-[#E9DDFC] text-[#5425A8]'
-                          : 'bg-gray-100 text-[#77758A]'
+                        isMutual ? 'bg-[#E9DDFC] text-[#5425A8]' : 'bg-gray-100 text-[#77758A]'
                       }`}
                     >
                       {isMutual && <Sparkles className="w-3 h-3 text-[#7546D8]" />}
@@ -198,16 +175,14 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
                   </div>
                 </div>
 
-                {/* Exchange Breakdown Visual Bridge */}
                 <div className="my-4 p-3 bg-[#FAF9FD] rounded-xl border border-gray-100 space-y-2">
-                  {/* You Teach Them */}
                   {match.whatYouTeachThem.length > 0 && (
                     <div className="flex items-start gap-2 text-xs">
                       <span className="text-[11px] font-bold text-[#16A36A] uppercase shrink-0 w-28">
                         You Teach:
                       </span>
                       <div className="flex flex-wrap gap-1">
-                        {match.whatYouTeachThem.map(s => (
+                        {match.whatYouTeachThem.map((s) => (
                           <span
                             key={s}
                             className="bg-green-50 text-[#16A36A] border border-green-200 text-[11px] px-2 py-0.5 rounded-md font-semibold"
@@ -219,14 +194,13 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
                     </div>
                   )}
 
-                  {/* They Teach You */}
                   {match.whatTheyTeachYou.length > 0 && (
                     <div className="flex items-start gap-2 text-xs">
                       <span className="text-[11px] font-bold text-[#7546D8] uppercase shrink-0 w-28">
                         They Teach You:
                       </span>
                       <div className="flex flex-wrap gap-1">
-                        {match.whatTheyTeachYou.map(s => (
+                        {match.whatTheyTeachYou.map((s) => (
                           <span
                             key={s}
                             className="bg-[#E9DDFC]/60 text-[#5425A8] border border-[#E9DDFC] text-[11px] px-2 py-0.5 rounded-md font-semibold"
@@ -239,7 +213,6 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
                   )}
                 </div>
 
-                {/* Rating & Availability */}
                 <div className="flex items-center justify-between text-xs text-[#77758A] mb-4">
                   <div className="flex items-center gap-1 text-amber-500 font-semibold">
                     <Star className="w-3.5 h-3.5 fill-current" />
@@ -251,15 +224,16 @@ export const SmartMatching: React.FC<SmartMatchingProps> = ({
                   </div>
                 </div>
 
-                {/* Actions */}
                 <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
                   <button
+                    type="button"
                     onClick={() => onViewProfile(match.student)}
                     className="flex-1 py-2 text-xs font-semibold text-[#77758A] hover:text-[#202033] hover:bg-gray-100 rounded-xl transition-colors cursor-pointer text-center"
                   >
                     View Profile
                   </button>
                   <button
+                    type="button"
                     onClick={() =>
                       onConnect(
                         match.student,

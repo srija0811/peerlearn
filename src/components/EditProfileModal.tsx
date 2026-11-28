@@ -1,20 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { X, User, School, BookOpen, Calendar, Camera, CheckCircle2, AlertCircle } from 'lucide-react';
+import { X, User, Camera, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Student } from '../types';
-import { storage } from '../services/storage';
+import { cloudService } from '../services/cloudService';
 
 interface EditProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   student: Student | null;
-  onProfileUpdated: () => void;
 }
 
 export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   isOpen,
   onClose,
   student,
-  onProfileUpdated,
 }) => {
   const [name, setName] = useState('');
   const [collegeName, setCollegeName] = useState('');
@@ -24,10 +22,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [avatarUrl, setAvatarUrl] = useState('');
   const [availability, setAvailability] = useState<'Available' | 'Busy' | 'Weekends Only'>('Available');
   const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
-    if (student) {
+    if (student && isOpen) {
       setName(student.name);
       setCollegeName(student.collegeName);
       setBranch(student.branch);
@@ -37,6 +36,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       setAvailability(student.availability);
       setError(null);
       setSuccess(false);
+      setIsSaving(false);
     }
   }, [student, isOpen]);
 
@@ -52,23 +52,25 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     }
 
     try {
-      storage.updateStudent(student.id, {
+      setIsSaving(true);
+      await cloudService.updateStudentProfile(student.id, {
         name: name.trim(),
         collegeName: collegeName.trim(),
         branch: branch.trim(),
         academicYear,
         bio: bio.trim(),
-        avatarUrl: avatarUrl.trim() || undefined,
+        avatarUrl: avatarUrl.trim(),
         availability,
       });
 
       setSuccess(true);
       setTimeout(() => {
-        onProfileUpdated();
         onClose();
-      }, 1000);
-    } catch (err: any) {
-      setError(err.message || 'Failed to update profile.');
+      }, 900);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update profile.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -87,6 +89,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
           >
@@ -106,7 +109,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           {success && (
             <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-xs text-green-700 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 text-[#16A36A]" />
-              <span>Profile updated successfully!</span>
+              <span>Profile updated in the cloud!</span>
             </div>
           )}
 
@@ -116,7 +119,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               type="text"
               required
               value={name}
-              onChange={e => setName(e.target.value)}
+              onChange={(e) => setName(e.target.value)}
               className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
             />
           </div>
@@ -128,7 +131,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 type="text"
                 required
                 value={collegeName}
-                onChange={e => setCollegeName(e.target.value)}
+                onChange={(e) => setCollegeName(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
               />
             </div>
@@ -136,7 +139,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               <label className="block text-xs font-semibold text-[#202033] mb-1">Academic Year</label>
               <select
                 value={academicYear}
-                onChange={e => setAcademicYear(e.target.value)}
+                onChange={(e) => setAcademicYear(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white"
               >
                 <option value="1st Year">1st Year</option>
@@ -154,7 +157,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 type="text"
                 required
                 value={branch}
-                onChange={e => setBranch(e.target.value)}
+                onChange={(e) => setBranch(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
               />
             </div>
@@ -162,7 +165,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               <label className="block text-xs font-semibold text-[#202033] mb-1">Availability</label>
               <select
                 value={availability}
-                onChange={e => setAvailability(e.target.value as any)}
+                onChange={(e) => setAvailability(e.target.value as 'Available' | 'Busy' | 'Weekends Only')}
                 className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white"
               >
                 <option value="Available">Available</option>
@@ -180,7 +183,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 type="url"
                 placeholder="https://example.com/photo.jpg"
                 value={avatarUrl}
-                onChange={e => setAvatarUrl(e.target.value)}
+                onChange={(e) => setAvatarUrl(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
               />
             </div>
@@ -191,7 +194,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             <textarea
               rows={3}
               value={bio}
-              onChange={e => setBio(e.target.value)}
+              onChange={(e) => setBio(e.target.value)}
               placeholder="Tell other students what you're passionate about and what you hope to exchange..."
               className="w-full p-3 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
             />
@@ -207,9 +210,10 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[#7546D8] hover:bg-[#5425A8] text-white text-xs font-bold rounded-xl shadow-md transition-colors cursor-pointer"
+              disabled={isSaving}
+              className="px-5 py-2.5 bg-[#7546D8] hover:bg-[#5425A8] disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-md transition-colors cursor-pointer"
             >
-              Save Profile Changes
+              {isSaving ? 'Saving...' : 'Save Profile Changes'}
             </button>
           </div>
         </form>

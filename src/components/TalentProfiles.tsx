@@ -1,47 +1,46 @@
-import React, { useState } from 'react';
-import {
-  Search,
-  Filter,
-  Star,
-  Award,
-  School,
-  ArrowRightLeft,
-  Calendar,
-  Sparkles,
-  Users
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Search, Star, Award, ArrowRightLeft, Users } from 'lucide-react';
 import { Student } from '../types';
-import { storage } from '../services/storage';
 
 interface TalentProfilesProps {
   currentStudent: Student | null;
-  students?: Student[];
+  students: Student[];
+  initialSearch?: string;
+  initialCategory?: string;
   onConnect: (student: Student) => void;
   onViewProfile: (student: Student) => void;
 }
 
 export const TalentProfiles: React.FC<TalentProfilesProps> = ({
   currentStudent,
-  students: backendStudents,
+  students,
+  initialSearch = '',
+  initialCategory = 'ALL',
   onConnect,
   onViewProfile,
 }) => {
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [selectedYear, setSelectedYear] = useState('ALL');
   const [selectedAvailability, setSelectedAvailability] = useState('ALL');
-  const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [selectedCategory, setSelectedCategory] = useState(initialCategory || 'ALL');
 
-  const students = backendStudents || storage.getStudents();
-  // Filter out current user from browse list
+  useEffect(() => {
+    setSearchTerm(initialSearch);
+  }, [initialSearch]);
+
+  useEffect(() => {
+    setSelectedCategory(initialCategory || 'ALL');
+  }, [initialCategory]);
+
   const otherStudents = currentStudent
-    ? students.filter(s => s.id !== currentStudent.id)
+    ? students.filter((s) => s.id !== currentStudent.id)
     : students;
 
-  const filteredStudents = otherStudents.filter(s => {
+  const filteredStudents = otherStudents.filter((s) => {
     if (selectedYear !== 'ALL' && s.academicYear !== selectedYear) return false;
     if (selectedAvailability !== 'ALL' && s.availability !== selectedAvailability) return false;
     if (selectedCategory !== 'ALL') {
-      const hasCategory = s.skills.some(sk => sk.category === selectedCategory);
+      const hasCategory = s.skills.some((sk) => sk.category === selectedCategory);
       if (!hasCategory) return false;
     }
     if (searchTerm.trim()) {
@@ -49,7 +48,7 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
       const matchName = s.name.toLowerCase().includes(q);
       const matchCollege = s.collegeName.toLowerCase().includes(q);
       const matchBranch = s.branch.toLowerCase().includes(q);
-      const matchSkill = s.skills.some(sk => sk.skillName.toLowerCase().includes(q));
+      const matchSkill = s.skills.some((sk) => sk.skillName.toLowerCase().includes(q));
       return matchName || matchCollege || matchBranch || matchSkill;
     }
     return true;
@@ -65,7 +64,7 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
             <h1 className="text-xl font-extrabold text-[#202033]">Talent Profiles</h1>
           </div>
           <p className="text-xs text-[#77758A]">
-            Discover peers from Vasavi, CBIT, Osmania, BITS Pilani, and more to exchange technical and career skills.
+            Discover real registered peers in the cloud directory and send a skill exchange proposal.
           </p>
         </div>
 
@@ -83,16 +82,15 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
               type="text"
               placeholder="Search by student name, college, or skill (e.g. Java, Python, AWS, Figma)..."
               value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
+              onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-10 pr-4 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Academic Year Filter */}
             <select
               value={selectedYear}
-              onChange={e => setSelectedYear(e.target.value)}
+              onChange={(e) => setSelectedYear(e.target.value)}
               className="px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white text-[#202033]"
             >
               <option value="ALL">All Years</option>
@@ -102,10 +100,9 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
               <option value="4th Year">4th Year</option>
             </select>
 
-            {/* Availability Filter */}
             <select
               value={selectedAvailability}
-              onChange={e => setSelectedAvailability(e.target.value)}
+              onChange={(e) => setSelectedAvailability(e.target.value)}
               className="px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white text-[#202033]"
             >
               <option value="ALL">All Availability</option>
@@ -114,10 +111,9 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
               <option value="Busy">Busy</option>
             </select>
 
-            {/* Category Filter */}
             <select
               value={selectedCategory}
-              onChange={e => setSelectedCategory(e.target.value)}
+              onChange={(e) => setSelectedCategory(e.target.value)}
               className="px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] bg-white text-[#202033]"
             >
               <option value="ALL">All Categories</option>
@@ -136,25 +132,36 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
       {/* Student Cards Grid */}
       {filteredStudents.length === 0 ? (
         <div className="bg-white rounded-3xl p-12 text-center border border-gray-100">
-          <p className="text-sm font-bold text-[#202033]">No student profiles match your filter criteria.</p>
-          <p className="text-xs text-[#77758A] mt-1">Try clearing your filters or search keywords.</p>
-          <button
-            onClick={() => {
-              setSearchTerm('');
-              setSelectedYear('ALL');
-              setSelectedAvailability('ALL');
-              setSelectedCategory('ALL');
-            }}
-            className="mt-4 px-4 py-2 bg-[#FAF9FD] text-[#7546D8] border border-[#E9DDFC] rounded-xl text-xs font-bold hover:bg-[#E9DDFC] transition-colors cursor-pointer"
-          >
-            Reset Filters
-          </button>
+          <p className="text-sm font-bold text-[#202033]">
+            {otherStudents.length === 0
+              ? 'No other students have registered yet.'
+              : 'No student profiles match your filter criteria.'}
+          </p>
+          <p className="text-xs text-[#77758A] mt-1">
+            {otherStudents.length === 0
+              ? 'Sign in with a second student account on another browser or device to test live peer requests and chat!'
+              : 'Try clearing your filters or search keywords.'}
+          </p>
+          {otherStudents.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('');
+                setSelectedYear('ALL');
+                setSelectedAvailability('ALL');
+                setSelectedCategory('ALL');
+              }}
+              className="mt-4 px-4 py-2 bg-[#FAF9FD] text-[#7546D8] border border-[#E9DDFC] rounded-xl text-xs font-bold hover:bg-[#E9DDFC] transition-colors cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredStudents.map(student => {
-            const teachSkills = student.skills.filter(s => s.type === 'TEACH');
-            const learnSkills = student.skills.filter(s => s.type === 'LEARN');
+          {filteredStudents.map((student) => {
+            const teachSkills = student.skills.filter((s) => s.type === 'TEACH');
+            const learnSkills = student.skills.filter((s) => s.type === 'LEARN');
 
             return (
               <div
@@ -162,7 +169,6 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
                 className="bg-white rounded-3xl p-5 border border-gray-100 shadow-xs hover:shadow-lg hover:border-[#E9DDFC] transition-all flex flex-col justify-between group"
               >
                 <div>
-                  {/* Top Bar: Avatar, Name, College */}
                   <div className="flex items-start justify-between gap-3 pb-3 border-b border-gray-100">
                     <div className="flex items-center gap-3">
                       <div
@@ -172,13 +178,13 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
                         {student.name.charAt(0)}
                       </div>
                       <div>
-                        <div className="flex items-center gap-1.5">
-                          <h3 className="text-sm font-bold text-[#202033] group-hover:text-[#7546D8] transition-colors">
-                            {student.name}
-                          </h3>
-                        </div>
+                        <h3 className="text-sm font-bold text-[#202033] group-hover:text-[#7546D8] transition-colors">
+                          {student.name}
+                        </h3>
                         <p className="text-[11px] text-[#77758A] truncate max-w-[170px]">{student.collegeName}</p>
-                        <p className="text-[10px] text-[#5425A8] font-medium">{student.branch} · {student.academicYear}</p>
+                        <p className="text-[10px] text-[#5425A8] font-medium">
+                          {student.branch} · {student.academicYear}
+                        </p>
                       </div>
                     </div>
 
@@ -195,7 +201,6 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
                     </span>
                   </div>
 
-                  {/* Rating & Sessions Stats */}
                   <div className="flex items-center justify-between text-xs text-[#77758A] py-2.5">
                     <div className="flex items-center gap-1 text-amber-500 font-bold">
                       <Star className="w-3.5 h-3.5 fill-current" />
@@ -208,21 +213,24 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
                     </div>
                   </div>
 
-                  {/* Skills Section */}
                   <div className="space-y-2.5 py-1 text-xs">
                     <div>
                       <span className="text-[10px] font-bold text-[#16A36A] uppercase tracking-wider block mb-1">
                         Can Teach:
                       </span>
                       <div className="flex flex-wrap gap-1">
-                        {teachSkills.slice(0, 3).map(s => (
-                          <span
-                            key={s.id}
-                            className="bg-green-50 text-[#16A36A] border border-green-200 text-[10px] px-2 py-0.5 rounded-md font-semibold"
-                          >
-                            {s.skillName} ({s.proficiency})
-                          </span>
-                        ))}
+                        {teachSkills.length > 0 ? (
+                          teachSkills.slice(0, 3).map((s) => (
+                            <span
+                              key={s.id}
+                              className="bg-green-50 text-[#16A36A] border border-green-200 text-[10px] px-2 py-0.5 rounded-md font-semibold"
+                            >
+                              {s.skillName} ({s.proficiency})
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[10px] text-gray-400">No teaching skills listed yet</span>
+                        )}
                         {teachSkills.length > 3 && (
                           <span className="text-[10px] text-gray-400 self-center">
                             +{teachSkills.length - 3} more
@@ -236,28 +244,33 @@ export const TalentProfiles: React.FC<TalentProfilesProps> = ({
                         Wants to Learn:
                       </span>
                       <div className="flex flex-wrap gap-1">
-                        {learnSkills.slice(0, 3).map(s => (
-                          <span
-                            key={s.id}
-                            className="bg-[#E9DDFC]/50 text-[#5425A8] border border-[#E9DDFC] text-[10px] px-2 py-0.5 rounded-md font-semibold"
-                          >
-                            {s.skillName}
-                          </span>
-                        ))}
+                        {learnSkills.length > 0 ? (
+                          learnSkills.slice(0, 3).map((s) => (
+                            <span
+                              key={s.id}
+                              className="bg-[#E9DDFC]/50 text-[#5425A8] border border-[#E9DDFC] text-[10px] px-2 py-0.5 rounded-md font-semibold"
+                            >
+                              {s.skillName}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[10px] text-gray-400">Open to learning</span>
+                        )}
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Footer Buttons */}
                 <div className="flex items-center gap-2 pt-4 mt-4 border-t border-gray-100">
                   <button
+                    type="button"
                     onClick={() => onViewProfile(student)}
                     className="flex-1 py-2 text-xs font-semibold text-[#77758A] hover:bg-gray-100 hover:text-[#202033] rounded-xl transition-colors cursor-pointer text-center"
                   >
                     View Profile
                   </button>
                   <button
+                    type="button"
                     onClick={() => onConnect(student)}
                     className="flex-1 py-2 bg-[#7546D8] hover:bg-[#5425A8] text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >

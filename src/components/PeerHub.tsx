@@ -4,7 +4,6 @@ import {
   FileText,
   Lock,
   Unlock,
-  CheckCircle2,
   Clock,
   Send,
   Plus,
@@ -15,47 +14,39 @@ import {
   Link2,
   ExternalLink,
   Calendar,
-  Sparkles,
-  ArrowRightLeft,
   Users,
   X,
   Paperclip,
-  Download
+  Download,
 } from 'lucide-react';
 import { Student, ExchangeRequest, ChatMessage, SharedNote } from '../types';
-import { storage } from '../services/storage';
-import { api } from '../services/api';
+import { cloudService } from '../services/cloudService';
 
 interface PeerHubProps {
   currentStudent: Student | null;
   requests: ExchangeRequest[];
   initialRequestId?: string | null;
-  isBackendSession: boolean;
   onNavigate: (tab: string) => void;
-  onScheduleSession: (peerId?: string, defaultSkill?: string) => void;
-  onRequestsUpdated: () => void;
+  onScheduleSession: (peerId?: string, defaultSkill?: string, requestId?: string) => void;
 }
 
 export const PeerHub: React.FC<PeerHubProps> = ({
   currentStudent,
   requests,
   initialRequestId,
-  isBackendSession,
   onNavigate,
   onScheduleSession,
-  onRequestsUpdated,
 }) => {
   const userRequests = currentStudent
-    ? (isBackendSession ? requests : storage.getRequests()).filter(
-        request => request.senderId === currentStudent.id || request.receiverId === currentStudent.id
+    ? requests.filter(
+        (request) => request.senderId === currentStudent.id || request.receiverId === currentStudent.id
       )
     : [];
 
-  const acceptedRequests = userRequests.filter(r => r.status === 'ACCEPTED');
-  const pendingRequests = userRequests.filter(r => r.status === 'PENDING');
+  const acceptedRequests = userRequests.filter((r) => r.status === 'ACCEPTED');
+  const pendingRequests = userRequests.filter((r) => r.status === 'PENDING');
 
-  const [selectedRequest, setSelectedRequest] = useState<ExchangeRequest | null>(null);
-
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(initialRequestId || null);
   const [activeTab, setActiveTab] = useState<'chat' | 'notes'>('chat');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [notes, setNotes] = useState<SharedNote[]>([]);
@@ -63,8 +54,11 @@ export const PeerHub: React.FC<PeerHubProps> = ({
   const [chatError, setChatError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
+  const [isAccepting, setIsAccepting] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmDeleteNoteId, setConfirmDeleteNoteId] = useState<string | null>(null);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // New Note state
   const [isAddingNote, setIsAddingNote] = useState(false);
@@ -75,48 +69,65 @@ export const PeerHub: React.FC<PeerHubProps> = ({
   const [noteUrl, setNoteUrl] = useState('');
 
   useEffect(() => {
-    const requestId = initialRequestId || selectedRequest?.id;
-    const updatedSelected = userRequests.find(request => request.id === requestId);
-    setSelectedRequest(updatedSelected || acceptedRequests[0] || pendingRequests[0] || null);
-  }, [requests, currentStudent?.id, isBackendSession, initialRequestId]);
+    if (initialRequestId) {
+      setSelectedRequestId(initialRequestId);
+    }
+  }, [initialRequestId]);
 
+  const selectedRequest =
+    userRequests.find((r) => r.id === selectedRequestId) ||
+    acceptedRequests[0] ||
+    pendingRequests[0] ||
+    null;
+
+  // Real-time cross-device subscription to chat messages
   useEffect(() => {
-    let active = true;
-    const loadMessages = async () => {
-      if (!selectedRequest || !isBackendSession || selectedRequest.status !== 'ACCEPTED') {
-        setMessages([]);
-        setChatError(null);
-        return;
+    if (!currentStudent || !selectedRequest || selectedRequest.status !== 'ACCEPTED') {
+      setMessages([]);
+      setChatError(null);
+      return;
+    }
+
+    setChatError(null);
+    const unsub = cloudService.subscribeToMessages(
+      selectedRequest.id,
+      currentStudent.id,
+      (liveMessages) => {
+        setMessages(liveMessages);
+      },
+      (err) => {
+        setChatError(err.message || 'Unable to sync messages.');
       }
+    );
 
-      try {
-        const loadedMessages = await api.getMessages(selectedRequest.id);
-        if (active) {
-          setMessages(loadedMessages);
-          setChatError(null);
-        }
-      } catch (error) {
-        if (active) {
-          setChatError(error instanceof Error ? error.message : 'Unable to load private messages.');
-        }
-      }
-    };
+    return () => unsub();
+  }, [currentStudent?.id, selectedRequest?.id, selectedRequest?.status]);
 
-    void loadMessages();
-    const timer = window.setInterval(() => void loadMessages(), 5000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [selectedRequest?.id, selectedRequest?.status, isBackendSession]);
-
+  // Real-time cross-device subscription to shared study notes
   useEffect(() => {
-    if (!selectedRequest) {
+    if (!currentStudent || !selectedRequest || selectedRequest.status !== 'ACCEPTED') {
       setNotes([]);
       return;
     }
-    setNotes(storage.getNotesForRequest(selectedRequest.id));
-  }, [selectedRequest?.id, selectedRequest?.status]);
+
+    const unsub = cloudService.subscribeToNotes(
+      selectedRequest.id,
+      currentStudent.id,
+      (liveNotes) => {
+        setNotes(liveNotes);
+      },
+      (err) => {
+        setChatError(err.message || 'Unable to sync shared notes.');
+      }
+    );
+
+    return () => unsub();
+  }, [currentStudent?.id, selectedRequest?.id, selectedRequest?.status]);
+
+  // Auto-scroll to latest message
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, selectedRequest?.id]);
 
   if (!currentStudent) return null;
 
@@ -124,32 +135,30 @@ export const PeerHub: React.FC<PeerHubProps> = ({
   const isReceiver = selectedRequest ? currentStudent.id === selectedRequest.receiverId : false;
 
   const peerName = selectedRequest
-    ? isReceiver ? selectedRequest.senderName : selectedRequest.receiverName
-    : '';
-  const peerCollege = selectedRequest
-    ? isReceiver ? selectedRequest.senderCollege : selectedRequest.receiverCollege
+    ? isReceiver
+      ? selectedRequest.senderName
+      : selectedRequest.receiverName
     : '';
   const peerAvatarBg = selectedRequest
-    ? isReceiver ? selectedRequest.senderAvatarBg : selectedRequest.receiverAvatarBg
+    ? isReceiver
+      ? selectedRequest.senderAvatarBg
+      : selectedRequest.receiverAvatarBg
     : '#7546D8';
   const peerId = selectedRequest
-    ? isReceiver ? selectedRequest.senderId : selectedRequest.receiverId
+    ? isReceiver
+      ? selectedRequest.senderId
+      : selectedRequest.receiverId
     : '';
 
-  const visibleNotes: SharedNote[] = selectedRequest && isAccepted
-    ? notes
-    : [];
-
   const handleSendMessage = async (textToSend?: string) => {
-    const text = (textToSend || inputMessage).trim();
-    if (!text || !selectedRequest || !isAccepted || !isBackendSession || isSending) return;
+    const text = (textToSend ?? inputMessage).trim();
+    if (!text || !selectedRequest || !isAccepted || isSending) return;
 
     try {
       setIsSending(true);
       setChatError(null);
-      const savedMessage = await api.sendMessage(selectedRequest.id, text);
-      setMessages(previous => [...previous, savedMessage]);
       setInputMessage('');
+      await cloudService.sendMessage(selectedRequest, currentStudent, text);
     } catch (error) {
       setChatError(error instanceof Error ? error.message : 'Could not send message.');
     } finally {
@@ -160,17 +169,12 @@ export const PeerHub: React.FC<PeerHubProps> = ({
   const handleUploadAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !selectedRequest || !isAccepted || !isBackendSession || isUploadingAttachment) return;
-    if (file.size > 10 * 1024 * 1024) {
-      setChatError('Attachments must be 10 MB or smaller.');
-      return;
-    }
+    if (!file || !selectedRequest || !isAccepted || isUploadingAttachment) return;
 
     try {
       setIsUploadingAttachment(true);
       setChatError(null);
-      const savedMessage = await api.sendMessageAttachment(selectedRequest.id, file);
-      setMessages(previous => [...previous, savedMessage]);
+      await cloudService.sendMessageAttachment(selectedRequest, currentStudent, file);
     } catch (error) {
       setChatError(error instanceof Error ? error.message : 'Could not upload attachment.');
     } finally {
@@ -178,61 +182,58 @@ export const PeerHub: React.FC<PeerHubProps> = ({
     }
   };
 
-  const handleCreateNote = (e: React.FormEvent) => {
+  const handleCreateNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!noteTitle.trim() || !noteContent.trim() || !selectedRequest || !isAccepted) return;
 
     try {
-      storage.createSharedNote({
-        requestId: selectedRequest.id,
-        authorId: currentStudent.id,
-        authorName: currentStudent.name,
+      setChatError(null);
+      await cloudService.createSharedNote({
+        request: selectedRequest,
+        author: currentStudent,
         title: noteTitle.trim(),
         content: noteContent.trim(),
-        skillName: noteSkill || selectedRequest.teachingSkill,
+        skillName: noteSkill.trim() || selectedRequest.teachingSkill,
         type: noteType,
-        url: noteUrl.trim() || undefined
+        url: noteUrl.trim() || undefined,
       });
 
       setNoteTitle('');
       setNoteContent('');
       setNoteUrl('');
       setIsAddingNote(false);
-      setNotes(storage.getNotesForRequest(selectedRequest.id));
-      onRequestsUpdated();
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : 'Could not create note.');
+      setChatError(error instanceof Error ? error.message : 'Could not save note.');
     }
   };
 
-  const handleDeleteNote = (noteId: string) => {
-    if (confirm('Delete this shared study note?')) {
-      storage.deleteSharedNote(noteId);
-      if (selectedRequest) setNotes(storage.getNotesForRequest(selectedRequest.id));
-      onRequestsUpdated();
+  const handleDeleteNote = async (noteId: string) => {
+    if (!selectedRequest) return;
+    try {
+      setChatError(null);
+      await cloudService.deleteSharedNote(selectedRequest.id, noteId);
+      setConfirmDeleteNoteId(null);
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : 'Could not delete note.');
     }
   };
 
   const handleCopyNote = (content: string, id: string) => {
-    navigator.clipboard.writeText(content);
+    void navigator.clipboard.writeText(content);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleAcceptRequest = async () => {
-    if (!selectedRequest) return;
+    if (!selectedRequest || isAccepting) return;
     try {
-      if (isBackendSession) {
-        await api.acceptRequest(selectedRequest.id);
-        await onRequestsUpdated();
-      } else {
-        storage.acceptExchangeRequest(selectedRequest.id);
-        onRequestsUpdated();
-        const updated = storage.getRequests().find(r => r.id === selectedRequest.id);
-        if (updated) setSelectedRequest(updated);
-      }
+      setIsAccepting(true);
+      setChatError(null);
+      await cloudService.acceptExchangeRequest(selectedRequest, currentStudent);
     } catch (error) {
       setChatError(error instanceof Error ? error.message : 'Could not accept request.');
+    } finally {
+      setIsAccepting(false);
     }
   };
 
@@ -243,10 +244,10 @@ export const PeerHub: React.FC<PeerHubProps> = ({
         <div>
           <div className="flex items-center gap-2 mb-1">
             <MessageSquare className="w-5 h-5 text-[#7546D8]" />
-            <h1 className="text-xl font-extrabold text-[#202033]">Peer Chat &amp; Shared Study Notes</h1>
+            <h1 className="text-xl font-extrabold text-[#202033]">Real-Time Peer Chat &amp; Shared Notes</h1>
           </div>
           <p className="text-xs text-[#77758A]">
-            Chat with accepted peers, coordinate learning sessions, and collaboratively build your shared study notes repository.
+            Live cloud-synced messaging with your accepted peers across devices, plus collaborative study notes.
           </p>
         </div>
 
@@ -269,7 +270,7 @@ export const PeerHub: React.FC<PeerHubProps> = ({
       </div>
 
       {/* Main Dual-Pane Container */}
-      <div className="bg-white rounded-3xl border border-gray-100 shadow-xs overflow-hidden flex flex-col md:flex-row h-[75vh] min-h-[600px]">
+      <div className="bg-white rounded-3xl border border-gray-100 shadow-xs overflow-hidden flex flex-col md:flex-row h-[75vh] min-h-[580px]">
         {/* Left Sidebar: Peers List */}
         <div className="w-full md:w-80 border-r border-gray-100 bg-[#FAF9FD] flex flex-col shrink-0">
           <div className="p-4 border-b border-gray-100 bg-white">
@@ -277,7 +278,7 @@ export const PeerHub: React.FC<PeerHubProps> = ({
               Skill Exchange Peers
             </span>
             <span className="text-[11px] text-[#77758A]">
-              Chat &amp; notes unlock after request acceptance
+              Chat &amp; notes unlock live when a request is accepted
             </span>
           </div>
 
@@ -286,22 +287,23 @@ export const PeerHub: React.FC<PeerHubProps> = ({
             <div>
               <div className="flex items-center justify-between px-2 mb-2 text-[10px] font-bold text-[#16A36A] uppercase tracking-wider">
                 <span>Active Connections ({acceptedRequests.length})</span>
-                <span className="text-[9px] bg-emerald-100 px-1.5 py-0.2 rounded font-bold">Unlocked</span>
+                <span className="text-[9px] bg-emerald-100 px-1.5 py-0.5 rounded font-bold">Live</span>
               </div>
 
               {acceptedRequests.length === 0 ? (
                 <div className="p-3 text-center text-xs text-[#77758A] bg-white rounded-xl border border-gray-100">
                   <p>No active connections yet.</p>
                   <button
-                    onClick={() => onNavigate('matches')}
+                    type="button"
+                    onClick={() => onNavigate('profiles')}
                     className="mt-1 text-[11px] text-[#7546D8] font-bold hover:underline cursor-pointer"
                   >
-                    Find Mutual Matches →
+                    Browse Peers &amp; Send Request →
                   </button>
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  {acceptedRequests.map(req => {
+                  {acceptedRequests.map((req) => {
                     const isSelected = selectedRequest?.id === req.id;
                     const reqPeerName = req.senderId === currentStudent.id ? req.receiverName : req.senderName;
                     const reqPeerCollege = req.senderId === currentStudent.id ? req.receiverCollege : req.senderCollege;
@@ -310,7 +312,8 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                     return (
                       <button
                         key={req.id}
-                        onClick={() => setSelectedRequest(req)}
+                        type="button"
+                        onClick={() => setSelectedRequestId(req.id)}
                         className={`w-full text-left p-3 rounded-2xl transition-all cursor-pointer flex items-center gap-3 ${
                           isSelected
                             ? 'bg-[#E9DDFC] border border-[#7546D8]/30 shadow-xs'
@@ -345,11 +348,11 @@ export const PeerHub: React.FC<PeerHubProps> = ({
               <div>
                 <div className="flex items-center justify-between px-2 mb-2 text-[10px] font-bold text-[#77758A] uppercase tracking-wider">
                   <span>Pending Requests ({pendingRequests.length})</span>
-                  <span className="text-[9px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-bold">Locked</span>
+                  <span className="text-[9px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold">Locked</span>
                 </div>
 
                 <div className="space-y-1.5">
-                  {pendingRequests.map(req => {
+                  {pendingRequests.map((req) => {
                     const isSelected = selectedRequest?.id === req.id;
                     const reqPeerName = req.senderId === currentStudent.id ? req.receiverName : req.senderName;
                     const reqPeerCollege = req.senderId === currentStudent.id ? req.receiverCollege : req.senderCollege;
@@ -358,8 +361,9 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                     return (
                       <button
                         key={req.id}
-                        onClick={() => setSelectedRequest(req)}
-                        className={`w-full text-left p-3 rounded-2xl transition-all cursor-pointer flex items-center gap-3 opacity-80 ${
+                        type="button"
+                        onClick={() => setSelectedRequestId(req.id)}
+                        className={`w-full text-left p-3 rounded-2xl transition-all cursor-pointer flex items-center gap-3 opacity-85 ${
                           isSelected
                             ? 'bg-amber-50 border border-amber-300'
                             : 'bg-white hover:bg-gray-50 border border-gray-100'
@@ -378,7 +382,7 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                           </div>
                           <p className="text-[10px] text-[#77758A] truncate">{reqPeerCollege}</p>
                           <p className="text-[10px] text-amber-700 font-semibold truncate mt-0.5">
-                            Pending Approval
+                            {req.receiverId === currentStudent.id ? 'Click to Accept & Unlock' : 'Pending Approval'}
                           </p>
                         </div>
                       </button>
@@ -397,21 +401,17 @@ export const PeerHub: React.FC<PeerHubProps> = ({
               <Users className="w-12 h-12 text-gray-300 mb-3" />
               <h3 className="text-base font-bold text-[#202033]">Select a Skill Partner</h3>
               <p className="text-xs text-[#77758A] max-w-sm mt-1">
-                Choose an accepted peer from the left sidebar to start chatting and viewing shared study notes.
+                Send an exchange request from Talent Profiles or Smart Matching. Once accepted, real-time cross-device chat appears here.
               </p>
-            </div>
-          ) : !isBackendSession ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#FAF9FD]">
-              <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-3xl flex items-center justify-center mb-3 border border-amber-200">
-                <Lock className="w-8 h-8" />
-              </div>
-              <h3 className="text-lg font-bold text-[#202033] mb-1">Sign in to open private chat</h3>
-              <p className="text-xs text-[#77758A] max-w-md">
-                Private messages are available only through your authenticated student account.
-              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate('profiles')}
+                className="mt-4 px-4 py-2 bg-[#7546D8] hover:bg-[#5425A8] text-white text-xs font-bold rounded-xl cursor-pointer"
+              >
+                Explore Talent Profiles
+              </button>
             </div>
           ) : !isAccepted ? (
-            /* LOCKED SCREEN */
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#FAF9FD]">
               <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-3xl flex items-center justify-center mb-3 border border-amber-200">
                 <Lock className="w-8 h-8" />
@@ -419,50 +419,56 @@ export const PeerHub: React.FC<PeerHubProps> = ({
               <span className="px-3 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold uppercase tracking-wider mb-2">
                 Chat &amp; Notes Locked
               </span>
-              <h3 className="text-lg font-bold text-[#202033] mb-1">
-                Acceptance Required
-              </h3>
+              <h3 className="text-lg font-bold text-[#202033] mb-1">Acceptance Required</h3>
               <p className="text-xs text-[#77758A] max-w-md mb-4 leading-relaxed">
-                You can only chat and share notes with <strong>{peerName}</strong> after the skill exchange request is accepted.
+                Private peer-to-peer chat with <strong>{peerName}</strong> unlocks immediately once the exchange request is accepted.
               </p>
+
+              {chatError && (
+                <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {chatError}
+                </p>
+              )}
 
               {isReceiver ? (
                 <button
-                  onClick={handleAcceptRequest}
-                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                  type="button"
+                  disabled={isAccepting}
+                  onClick={() => void handleAcceptRequest()}
+                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
                 >
                   <Unlock className="w-4 h-4" />
-                  <span>Accept Exchange Request &amp; Unlock Chat</span>
+                  <span>{isAccepting ? 'Unlocking...' : 'Accept Exchange Request & Unlock Chat'}</span>
                 </button>
               ) : (
                 <div className="text-xs text-[#77758A] bg-white p-3 rounded-xl border border-gray-200">
-                  Waiting for {peerName} to accept your exchange proposal ({selectedRequest.teachingSkill} ⇄ {selectedRequest.learningSkill}).
+                  Waiting for <strong>{peerName}</strong> to accept your exchange proposal ({selectedRequest.teachingSkill} ⇄ {selectedRequest.learningSkill}). Chat will unlock automatically as soon as they accept!
                 </div>
               )}
             </div>
           ) : (
-            /* ACTIVE CHAT & NOTES VIEW */
             <>
               {/* Partner Info Bar & Tab Switcher */}
-              <div className="px-6 py-3 border-b border-gray-100 bg-[#FAF9FD] flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-3">
+              <div className="px-6 py-3 border-b border-gray-100 bg-[#FAF9FD] flex items-center justify-between shrink-0 gap-2">
+                <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-xs"
+                    className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-xs shrink-0"
                     style={{ backgroundColor: peerAvatarBg || '#7546D8' }}
                   >
                     {peerName.charAt(0)}
                   </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-[#202033]">{peerName}</h3>
-                    <p className="text-[11px] text-[#77758A]">
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold text-[#202033] truncate">{peerName}</h3>
+                    <p className="text-[11px] text-[#77758A] truncate">
                       Exchange: <strong className="text-[#5425A8]">{selectedRequest.teachingSkill} ⇄ {selectedRequest.learningSkill}</strong>
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <div className="flex items-center bg-white p-1 rounded-xl border border-gray-200 text-xs font-bold">
                     <button
+                      type="button"
                       onClick={() => setActiveTab('chat')}
                       className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
                         activeTab === 'chat'
@@ -474,6 +480,7 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                       <span>Chat ({messages.length})</span>
                     </button>
                     <button
+                      type="button"
                       onClick={() => setActiveTab('notes')}
                       className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
                         activeTab === 'notes'
@@ -482,30 +489,22 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                       }`}
                     >
                       <FileText className="w-3.5 h-3.5" />
-                      <span>Shared Notes ({visibleNotes.length})</span>
+                      <span>Notes ({notes.length})</span>
                     </button>
                   </div>
 
                   <button
-                    onClick={() => onScheduleSession(peerId, selectedRequest.teachingSkill)}
+                    type="button"
+                    onClick={() => onScheduleSession(peerId, selectedRequest.teachingSkill, selectedRequest.id)}
                     className="hidden sm:flex items-center gap-1 px-3 py-1.5 bg-[#FAF9FD] text-[#5425A8] border border-[#E9DDFC] rounded-xl text-xs font-bold hover:bg-[#E9DDFC] transition-colors cursor-pointer"
                   >
                     <Calendar className="w-3.5 h-3.5" />
                     <span>Schedule</span>
                   </button>
-                  <button
-                    type="button"
-                    aria-label="Close conversation"
-                    title="Close chat"
-                    onClick={() => onNavigate('dashboard')}
-                    className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
                 </div>
               </div>
 
-              {/* TAB 1: PEER CHAT */}
+              {/* TAB 1: REAL-TIME PEER CHAT */}
               {activeTab === 'chat' && (
                 <div className="flex-1 flex flex-col overflow-hidden bg-[#FAF9FD]">
                   {chatError && (
@@ -513,38 +512,39 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                       {chatError}
                     </p>
                   )}
+
                   <div className="flex-1 p-5 overflow-y-auto space-y-3">
                     {messages.length === 0 ? (
                       <div className="text-center py-16 text-[#77758A] text-xs">
                         <MessageSquare className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="font-bold text-[#202033]">Start the conversation!</p>
-                        <p className="text-[11px] mt-0.5">Discuss dates, session goals, or ask questions.</p>
+                        <p className="font-bold text-[#202033]">Start the live conversation!</p>
+                        <p className="text-[11px] mt-0.5">Messages deliver instantaneously to {peerName} on any device.</p>
                       </div>
                     ) : (
-                      messages.map(msg => {
+                      messages.map((msg) => {
                         const isMe = msg.senderId === currentStudent.id;
                         return (
                           <div
                             key={msg.id}
                             className={`flex gap-2.5 ${isMe ? 'justify-end' : 'justify-start'}`}
                           >
-                            <div className={`max-w-[70%] ${isMe ? 'text-right' : 'text-left'}`}>
+                            <div className={`max-w-[75%] ${isMe ? 'text-right' : 'text-left'}`}>
                               <span className="text-[10px] text-[#77758A] font-semibold px-1 block mb-0.5">
                                 {msg.senderName}
                               </span>
                               <div
-                                className={`p-3 rounded-2xl text-xs leading-relaxed shadow-xs whitespace-pre-wrap ${
+                                className={`p-3 rounded-2xl text-xs leading-relaxed shadow-xs whitespace-pre-wrap break-words ${
                                   isMe
                                     ? 'bg-gradient-to-r from-[#5425A8] to-[#7546D8] text-white rounded-br-none'
                                     : 'bg-white text-[#202033] border border-gray-100 rounded-tl-none'
                                 }`}
                               >
                                 {msg.text && <p>{msg.text}</p>}
-                                {msg.attachmentName && (
+                                {msg.attachmentName && msg.attachmentDataUrl && (
                                   <a
-                                    href={api.getMessageAttachmentUrl(msg.requestId, msg.id)}
+                                    href={msg.attachmentDataUrl}
                                     download={msg.attachmentName}
-                                    className={`mt-2 inline-flex max-w-full items-center gap-2 rounded-xl border px-3 py-2 text-left ${
+                                    className={`mt-1 inline-flex max-w-full items-center gap-2 rounded-xl border px-3 py-2 text-left ${
                                       isMe
                                         ? 'border-white/30 bg-white/10 text-white'
                                         : 'border-gray-200 bg-[#FAF9FD] text-[#5425A8]'
@@ -555,7 +555,7 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                                       {msg.attachmentName}
                                       {msg.attachmentSize !== undefined && (
                                         <span className="ml-1 text-[10px] opacity-75">
-                                          ({(msg.attachmentSize / (1024 * 1024)).toFixed(2)} MB)
+                                          ({(msg.attachmentSize / 1024).toFixed(1)} KB)
                                         </span>
                                       )}
                                     </span>
@@ -571,18 +571,20 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                         );
                       })
                     )}
+                    <div ref={messagesEndRef} />
                   </div>
 
                   {/* Quick Chat Starters */}
-                  <div className="p-2 bg-white border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto shrink-0 scrollbar-none">
+                  <div className="p-2 bg-white border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto shrink-0">
                     {[
-                      `Hey ${peerName.split(' ')[0]}! Are you free this weekend?`,
-                      'I just posted our session notes in the shared tab!',
-                      'Looking forward to our skill exchange session!'
+                      `Hey ${peerName.split(' ')[0]}! Are you free for a session this week?`,
+                      'I just added our study resources in the Shared Notes tab!',
+                      'Looking forward to exchanging skills with you!',
                     ].map((chip, idx) => (
                       <button
                         key={idx}
-                        onClick={() => handleSendMessage(chip)}
+                        type="button"
+                        onClick={() => void handleSendMessage(chip)}
                         className="px-2.5 py-1 bg-[#FAF9FD] hover:bg-[#E9DDFC] text-[#5425A8] border border-[#E9DDFC] rounded-xl text-[11px] font-medium shrink-0 transition-colors cursor-pointer"
                       >
                         {chip}
@@ -590,7 +592,7 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                     ))}
                   </div>
 
-                  {/* Input form */}
+                  {/* Input Form */}
                   <div className="p-3 bg-white border-t border-gray-100 shrink-0">
                     <input
                       ref={attachmentInputRef}
@@ -599,34 +601,37 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                       onChange={handleUploadAttachment}
                     />
                     <form
-                      onSubmit={e => {
+                      onSubmit={(e) => {
                         e.preventDefault();
-                        handleSendMessage();
+                        void handleSendMessage();
                       }}
                       className="flex items-center gap-2"
                     >
                       <button
                         type="button"
-                        aria-label="Upload chat file"
-                        title="Upload a file (max 10 MB)"
+                        aria-label="Share a file"
+                        title="Share a file (up to 380 KB)"
                         onClick={() => attachmentInputRef.current?.click()}
                         disabled={isUploadingAttachment || isSending}
                         className="p-2.5 text-[#7546D8] hover:bg-[#F3EEFC] disabled:opacity-40 rounded-xl transition-all cursor-pointer"
                       >
-                        {isUploadingAttachment
-                          ? <Clock className="w-4 h-4 animate-spin" />
-                          : <Paperclip className="w-4 h-4" />}
+                        {isUploadingAttachment ? (
+                          <Clock className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Paperclip className="w-4 h-4" />
+                        )}
                       </button>
                       <input
                         type="text"
                         placeholder={`Message ${peerName}...`}
                         value={inputMessage}
-                        onChange={e => setInputMessage(e.target.value)}
+                        onChange={(e) => setInputMessage(e.target.value)}
                         className="flex-1 px-3.5 py-2.5 bg-[#FAF9FD] border border-gray-200 rounded-xl text-xs text-[#202033] focus:outline-none focus:border-[#7546D8] focus:bg-white transition-all"
                       />
                       <button
                         type="submit"
                         disabled={!inputMessage.trim() || isSending}
+                        aria-label="Send message"
                         className="p-2.5 bg-[#7546D8] hover:bg-[#5425A8] disabled:opacity-40 text-white rounded-xl shadow-md transition-all cursor-pointer"
                       >
                         <Send className="w-4 h-4" />
@@ -636,18 +641,19 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                 </div>
               )}
 
-              {/* TAB 2: SHARED STUDY NOTES */}
+              {/* TAB 2: REAL-TIME SHARED STUDY NOTES */}
               {activeTab === 'notes' && (
                 <div className="flex-1 flex flex-col overflow-hidden bg-[#FAF9FD] p-5">
                   <div className="flex items-center justify-between mb-3 shrink-0">
                     <div>
                       <h4 className="text-xs font-bold text-[#202033]">Shared Study Notes Hub</h4>
                       <p className="text-[11px] text-[#77758A]">
-                        Both of you can add and view cheat sheets, links, and code snippets
+                        Synced live between both of you — share cheat sheets, links, and code snippets
                       </p>
                     </div>
 
                     <button
+                      type="button"
                       onClick={() => setIsAddingNote(!isAddingNote)}
                       className="px-3 py-1.5 bg-[#5425A8] hover:bg-[#431D86] text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
                     >
@@ -656,7 +662,6 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                     </button>
                   </div>
 
-                  {/* Note Creator Form */}
                   {isAddingNote && (
                     <form
                       onSubmit={handleCreateNote}
@@ -665,7 +670,7 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-[#5425A8]">New Shared Resource</span>
                         <div className="flex gap-1">
-                          {(['NOTE', 'CODE', 'RESOURCE_LINK'] as const).map(type => (
+                          {(['NOTE', 'CODE', 'RESOURCE_LINK'] as const).map((type) => (
                             <button
                               key={type}
                               type="button"
@@ -686,16 +691,16 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                         <input
                           type="text"
                           required
-                          placeholder="Title (e.g. Spring JPA Repository Cheat Sheet)"
+                          placeholder="Title (e.g. Python Async Cheat Sheet)"
                           value={noteTitle}
-                          onChange={e => setNoteTitle(e.target.value)}
+                          onChange={(e) => setNoteTitle(e.target.value)}
                           className="px-3 py-1.5 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
                         />
                         <input
                           type="text"
                           placeholder="Skill Name"
                           value={noteSkill}
-                          onChange={e => setNoteSkill(e.target.value)}
+                          onChange={(e) => setNoteSkill(e.target.value)}
                           className="px-3 py-1.5 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
                         />
                       </div>
@@ -703,9 +708,9 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                       {noteType === 'RESOURCE_LINK' && (
                         <input
                           type="url"
-                          placeholder="Link URL"
+                          placeholder="https://..."
                           value={noteUrl}
-                          onChange={e => setNoteUrl(e.target.value)}
+                          onChange={(e) => setNoteUrl(e.target.value)}
                           className="w-full px-3 py-1.5 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8]"
                         />
                       )}
@@ -715,7 +720,7 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                         rows={3}
                         placeholder={noteType === 'CODE' ? 'Paste code snippet...' : 'Write notes...'}
                         value={noteContent}
-                        onChange={e => setNoteContent(e.target.value)}
+                        onChange={(e) => setNoteContent(e.target.value)}
                         className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-[#7546D8] font-mono"
                       />
 
@@ -731,24 +736,23 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                           type="submit"
                           className="px-4 py-1 bg-[#7546D8] hover:bg-[#5425A8] text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
                         >
-                          Save to Hub
+                          Save to Shared Hub
                         </button>
                       </div>
                     </form>
                   )}
 
-                  {/* Notes Feed */}
                   <div className="flex-1 overflow-y-auto space-y-3">
-                    {visibleNotes.length === 0 ? (
+                    {notes.length === 0 ? (
                       <div className="text-center py-12 bg-white rounded-2xl border border-gray-100 p-6">
                         <FileText className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                        <p className="text-xs font-bold text-[#202033]">No notes created yet</p>
+                        <p className="text-xs font-bold text-[#202033]">No shared notes yet</p>
                         <p className="text-[11px] text-[#77758A] mt-0.5">
-                          Click &quot;Add Note / Code&quot; to share resources with {peerName}.
+                          Click &quot;Add Note / Code&quot; to share resources live with {peerName}.
                         </p>
                       </div>
                     ) : (
-                      visibleNotes.map(n => {
+                      notes.map((n) => {
                         const isMine = n.authorId === currentStudent.id;
                         return (
                           <div
@@ -756,7 +760,7 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                             className="bg-white rounded-2xl border border-gray-100 p-4 shadow-xs hover:border-[#E9DDFC] transition-all"
                           >
                             <div className="flex items-center justify-between mb-2">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 {n.type === 'CODE' && (
                                   <span className="p-1 bg-purple-50 text-[#7546D8] rounded-md">
                                     <Code2 className="w-3.5 h-3.5" />
@@ -773,13 +777,14 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                                   </span>
                                 )}
                                 <h5 className="text-xs font-bold text-[#202033]">{n.title}</h5>
-                                <span className="text-[10px] bg-purple-100 text-[#5425A8] px-2 py-0.2 rounded font-bold">
+                                <span className="text-[10px] bg-purple-100 text-[#5425A8] px-2 py-0.5 rounded font-bold">
                                   {n.skillName}
                                 </span>
                               </div>
 
                               <div className="flex items-center gap-1.5">
                                 <button
+                                  type="button"
                                   onClick={() => handleCopyNote(n.content, n.id)}
                                   className="p-1 text-gray-400 hover:text-[#5425A8] rounded cursor-pointer"
                                   title="Copy"
@@ -791,13 +796,33 @@ export const PeerHub: React.FC<PeerHubProps> = ({
                                   )}
                                 </button>
                                 {isMine && (
-                                  <button
-                                    onClick={() => handleDeleteNote(n.id)}
-                                    className="p-1 text-gray-400 hover:text-red-600 rounded cursor-pointer"
-                                    title="Delete"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                  confirmDeleteNoteId === n.id ? (
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleDeleteNote(n.id)}
+                                        className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-bold rounded cursor-pointer"
+                                      >
+                                        Delete
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteNoteId(null)}
+                                        className="px-2 py-0.5 bg-gray-100 text-gray-600 text-[10px] font-bold rounded cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteNoteId(n.id)}
+                                      className="p-1 text-gray-400 hover:text-red-600 rounded cursor-pointer"
+                                      title="Delete"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )
                                 )}
                               </div>
                             </div>
